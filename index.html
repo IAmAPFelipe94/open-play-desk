@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open Play Desk</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one-column desk for a phone held courtside; scoreboard-style court cards, sticky bottom tabs. */
+:root{--bg:#f1f4ef;--surface:#ffffff;--ink:#13221b;--muted:#5d6b63;--line:#d5dcd4;--accent:#0b6b55;--on-accent:#ffffff;--ball:#d9ef3f;--on-ball:#1c2600;--warn:#b4530a;--bad:#b3261e;
+--display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e1513;--surface:#18221e;--ink:#e7efe9;--muted:#9aa9a0;--line:#2b3832;--accent:#39b892;--on-accent:#04231a;--ball:#d9ef3f;--on-ball:#1c2600;--warn:#f0a35a;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e1513;--surface:#18221e;--ink:#e7efe9;--muted:#9aa9a0;--line:#2b3832;--accent:#39b892;--on-accent:#04231a;--ball:#d9ef3f;--on-ball:#1c2600;--warn:#f0a35a;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--body);padding-bottom:84px}
+h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance;letter-spacing:.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{padding:16px 16px 8px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;max-width:720px;margin:0 auto}
+header h1{font-size:30px;line-height:1.05;overflow-wrap:anywhere}
+.sub{color:var(--muted);font-size:14px}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--accent);border-color:var(--accent)}
+main{max-width:720px;margin:0 auto;padding:8px 16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:22px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 0;min-width:0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px 14px;font-weight:600;cursor:pointer;min-height:44px}
+.btn.pri{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.sm{padding:6px 10px;min-height:36px;font-size:14px}
+.btn.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=number],select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+label{font-size:13px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+label.chk{flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+label.chk input{width:20px;height:20px}
+.note{font-size:14px;color:var(--muted)}
+.banner{background:var(--ball);color:var(--on-ball);border-radius:10px;padding:10px 14px;font-size:14px;font-weight:500}
+/* courts */
+.court{border-left:6px solid var(--accent)}
+.court.open{border-left-color:var(--line)}
+.cn{font-family:var(--display);font-weight:700;font-size:24px}
+.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.tm{background:var(--bg);border-radius:8px;padding:10px;min-width:0}
+.tm b{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.tm span{display:block;overflow-wrap:anywhere;font-weight:500}
+.vsx{font-family:var(--display);font-weight:700;color:var(--muted)}
+.st{color:var(--warn);font-size:12px;letter-spacing:1px;white-space:nowrap}
+.next{border:2px dashed var(--accent)}
+/* lists */
+.li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.li:first-of-type{border-top:0}
+.pos{font-family:var(--display);font-weight:700;font-size:22px;width:30px;text-align:center;color:var(--accent)}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--muted)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 6px;border-top:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;border-top:0}
+th:nth-child(2),td:nth-child(2){text-align:left;white-space:normal}
+td.rk{font-family:var(--display);font-weight:700;font-size:20px;color:var(--accent)}
+textarea{font:12px/1.4 ui-monospace,Menlo,monospace;min-height:120px;white-space:pre;overflow:auto}
+/* nav, dialog, toast */
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center}
+nav div{display:flex;width:100%;max-width:720px}
+nav button{flex:1;border:0;background:none;padding:14px 2px 16px;font-family:var(--display);font-weight:700;font-size:17px;color:var(--muted);cursor:pointer;border-top:3px solid transparent}
+nav button[aria-current=true]{color:var(--accent);border-top-color:var(--accent)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.ov .card{width:100%;max-width:380px}
+.ov input{font-size:28px;text-align:center;font-family:var(--display)}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:90%;display:none}
+[hidden]{display:none!important}
+/* new match callout */
+#callout{position:fixed;inset:0;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
+.cbox{width:100%;max-width:1100px;display:flex;flex-direction:column;gap:18px;text-align:center;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.ctag{font-family:var(--display);font-weight:700;font-size:clamp(20px,4vw,48px);letter-spacing:.2em;text-transform:uppercase;background:var(--ball);color:var(--on-ball);align-self:center;padding:4px 20px;border-radius:99px}
+.ccourt{font-family:var(--display);font-weight:700;font-size:clamp(64px,16vw,220px);line-height:.95;animation:slide .7s ease-out}
+#callout .tm{background:var(--surface);color:var(--ink);animation:pop .6s .25s both}
+#callout .tm span{font-size:clamp(26px,5vw,64px);font-weight:600}
+#callout .vsx{color:var(--on-accent);font-size:clamp(24px,4vw,56px)}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes slide{from{transform:translateY(-40px);letter-spacing:.3em;opacity:0}to{transform:none;letter-spacing:0;opacity:1}}
+/* venue screen */
+body.screen{padding-bottom:0}
+body.screen header,body.screen nav{display:none}
+body.screen main{max-width:none;padding:16px}
+.stitle{font-size:clamp(30px,4.5vw,56px);line-height:1.05;overflow-wrap:anywhere}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
+body.screen .card h2{font-size:clamp(24px,3vw,40px)}
+body.screen .cn{font-size:clamp(28px,4vw,48px)}
+body.screen .tm span{font-size:clamp(20px,2.6vw,34px);font-weight:600}
+body.screen .li{font-size:clamp(18px,2.2vw,28px);padding:8px 0}
+body.screen .pos{font-size:clamp(22px,2.8vw,36px);width:1.6em}
+.openc{font-family:var(--display);font-size:clamp(22px,3vw,36px);color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="hname">Open Play Desk</h1><div class="sub" id="hsub"></div></div>
+  <span class="pill ok" id="sync">Saved on this device</span>
+</header>
+<main id="view"></main>
+<nav><div id="tabs"></div></nav>
+<div id="dlg"></div>
+<div id="callout" hidden></div>
+<div id="toast" role="status"></div>
+<script>
+const LV=[null,['Beginner','2.0'],['Adv. Beginner','2.5'],['Intermediate','3.0'],['Adv. Intermediate','3.5'],['Advanced','4.0'],['Expert','4.5+']];
+const FM={skill:['Skill Separated','Keeps players within one skill level of each other, even if a court has to wait.'],
+  balanced:['Balanced','Next four in the queue, split into the fairest teams with the fewest repeat partners.'],
+  wl:['Winners / Losers','Winners play winners and losers play losers where the queue allows.']};
+const K='openplay-desk-v1', TABS=[['courts','Courts'],['queue','Queue'],['players','Players'],['results','Results'],['dupr','DUPR']];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+function sample(){
+  const names=[['Migs',3],['Carla',3],['Jun',4],['Bea',2],['Paolo',4],['Trina',3],['Dexter',5],['Aya',2],['Noel',4],['Kim',5],['Rico',2],['Joy',3]];
+  const s={v:1,sample:true,at:0,name:'Saturday Open Play',format:'skill',dupr:true,stype:'SIDEOUT',hdr:false,n:0,seq:0,players:[],courts:[null,null],log:[]};
+  names.forEach(([nm,sk])=>s.players.push({id:'p'+(++s.n),name:nm,skill:sk,duprId:'',in:true,q:++s.seq,last:null}));
+  return s;
+}
+function blank(){return {v:1,sample:false,at:0,name:'Open Play '+today(),format:'skill',dupr:true,stype:'SIDEOUT',hdr:false,n:0,seq:0,players:[],courts:[null,null],log:[]}}
+let S=null,tab='courts',rf=0,dlg=null,touched=false,screen=location.hash==='#screen',live=false,unsub=null;
+try{const r=localStorage.getItem(K);if(r)S=JSON.parse(r)}catch(e){}
+if(!S||!S.players)S=sample();
+
+/* ---------- logic ---------- */
+const P=id=>S.players.find(p=>p.id===id);
+const onCourt=id=>S.courts.some(c=>c&&(c.a.includes(id)||c.b.includes(id)));
+const waiting=()=>S.players.filter(p=>p.in&&!onCourt(p.id)).sort((a,b)=>a.q-b.q);
+function stats(){
+  const m={};S.players.forEach(p=>m[p.id]={g:0,w:0,pf:0,pa:0,opp:[]});
+  for(const x of S.log){const W=x.win==='a'?x.a:x.b;
+    [['a',x.a,x.b,x.sa,x.sb],['b',x.b,x.a,x.sb,x.sa]].forEach(([k,me,them,f,ag])=>me.forEach(id=>{const s=m[id];if(!s)return;s.g++;if(W===me)s.w++;if(f!=null){s.pf+=f;s.pa+=ag}s.opp.push(...them)}))}
+  for(const id in m){const s=m[id];s.rate=s.g?s.w/s.g:0}
+  for(const id in m){const s=m[id];const o=s.opp.map(i=>m[i]?m[i].rate:0);s.sos=o.length?o.reduce((a,b)=>a+b,0)/o.length:0}
+  return m;
+}
+function partnered(a,b){let n=0;for(const x of S.log){if((x.a.includes(a)&&x.a.includes(b))||(x.b.includes(a)&&x.b.includes(b)))n++}return n}
+function pick(w){
+  if(w.length<4)return null;
+  if(S.format==='balanced')return w.slice(0,4);
+  for(const a of w){const rest=w.filter(p=>p!==a);let c;
+    if(S.format==='skill'){c=rest.filter(p=>p.skill===a.skill).concat(rest.filter(p=>Math.abs(p.skill-a.skill)===1));if(c.length>=3)return [a,...c.slice(0,3)]}
+    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);c=same.concat(rest.filter(p=>!same.includes(p)));return [a,...c.slice(0,3)]}
+  }
+  return null;
+}
+function teams(f){
+  let best=null;
+  [[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].forEach(([x,y])=>{
+    const a=x.map(i=>f[i]),b=y.map(i=>f[i]);
+    const cost=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill)*10+partnered(a[0].id,a[1].id)+partnered(b[0].id,b[1].id);
+    if(!best||cost<best.cost)best={cost,a:a.map(p=>p.id),b:b.map(p=>p.id)}});
+  return best;
+}
+function nextMatch(){const f=pick(waiting());return f?teams(f):null}
+function fill(i){const t=nextMatch();if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
+function record(i,win,sa,sb){
+  const c=S.courts[i];if(!c)return;
+  S.log.push({id:'m'+(++S.n),court:i+1,a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
+  const W=win==='a'?c.a:c.b,L=win==='a'?c.b:c.a;
+  W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W'}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L'}});
+  S.courts[i]=null;
+}
+function ranking(){
+  const st=stats();
+  const rows=S.players.filter(p=>st[p.id].g>0&&(!rf||p.skill===rf)).map(p=>({p,...st[p.id]}))
+    .sort((a,b)=>b.w-a.w||b.rate-a.rate||b.sos-a.sos||a.p.name.localeCompare(b.p.name));
+  rows.forEach((r,i)=>{const q=rows[i-1];r.rank=(q&&q.w===r.w&&q.rate===r.rate&&q.sos===r.sos)?q.rank:i+1});
+  return rows;
+}
+function csvData(){
+  const ok=[],bad=[];
+  for(const m of S.log){const ps=[...m.a,...m.b].map(P);const miss=ps.filter(p=>!p||!p.duprId).map(p=>p?p.name:'removed player');
+    if(m.sa==null)bad.push([m,'no score entered']);else if(miss.length)bad.push([m,'missing DUPR ID for '+miss.join(', ')]);else ok.push(m)}
+  const H=['','matchType','scoreType','event','date'];['A1','A2','B1','B2'].forEach(k=>H.push('player'+k,'player'+k+'DuprId','player'+k+'ExternalId'));
+  for(let g=1;g<=5;g++)H.push('teamAGame'+g,'teamBGame'+g);
+  const q=v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=ok.map(m=>{const r=['','D',S.stype,S.name,m.d];[...m.a,...m.b].forEach(id=>{const p=P(id);r.push(p.name,p.duprId,'')});r.push(m.sa,m.sb,'','','','','','','','');return r});
+  const text=(S.hdr?[H]:[]).concat(rows).map(r=>r.map(q).join(',')).join('\n');
+  return {ok,bad,text};
+}
+
+/* ---------- views ---------- */
+const stars=n=>'<span class="st" title="'+esc(LV[n][0])+' (about '+LV[n][1]+' DUPR)">'+'★'.repeat(n)+'</span>';
+const pn=id=>{const p=P(id);return p?'<span>'+esc(p.name)+' '+stars(p.skill)+'</span>':'<span>removed player</span>'};
+const lvOpts=sel=>[1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(n===sel?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' (~'+LV[n][1]+')</option>').join('');
+function vsBlock(a,b){return '<div class="vs"><div class="tm"><b>Team 1</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>Team 2</b>'+b.map(pn).join('')+'</div></div>'}
+
+function vCourts(){
+  let h='';
+  if(S.sample)h+='<div class="banner">These are sample players so you can try the desk. Open Session settings and tap Start fresh to clear them.</div>';
+  h+='<details class="card"><summary><b>Session settings</b> <span class="note">'+esc(FM[S.format][0])+', '+S.courts.length+' court'+(S.courts.length>1?'s':'')+(S.dupr?', DUPR Mode on':'')+'</span></summary>'
+    +'<label for="sname">Session name (used as the DUPR event name)<input type="text" id="sname" data-ch="sname" value="'+esc(S.name)+'"></label>'
+    +'<label for="fmt">Matching style<select id="fmt" data-ch="format">'+Object.keys(FM).map(k=>'<option value="'+k+'"'+(k===S.format?' selected':'')+'>'+FM[k][0]+'</option>').join('')+'</select></label>'
+    +'<div class="note">'+FM[S.format][1]+'</div>'
+    +'<div class="row"><span class="grow"><b>Courts: '+S.courts.length+'</b></span><button class="btn sm" data-act="cminus" aria-label="Remove a court">−</button><button class="btn sm" data-act="cplus" aria-label="Add a court">+</button></div>'
+    +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
+    +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
+  h+='<button class="btn" data-act="screen">Open venue screen</button>';
+  const w=waiting(),nx=nextMatch(),open=S.courts.some(c=>!c);
+  h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
+    +'<button class="btn pri" data-act="fillall"'+(nx&&open?'':' disabled')+'>Fill open courts</button></div>';
+  S.courts.forEach((c,i)=>{
+    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">Court '+(i+1)+'</span><span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nx?'':' disabled')+'>Send next match here</button></div>';return}
+    h+='<div class="card court"><div class="row"><span class="cn grow">Court '+(i+1)+'</span><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+      +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
+        :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
+  return h;
+}
+function vQueue(){
+  const st=stats(),w=waiting();
+  let h='<div class="card"><h2>Waiting ('+w.length+')</h2>'+(w.length?'':'<div class="note">Nobody is waiting.</div>');
+  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
+  h+='</div>';
+  const on=S.players.filter(p=>onCourt(p.id)),out=S.players.filter(p=>!p.in);
+  h+='<div class="card"><h2>On court ('+on.length+')</h2><div class="note">'+(on.map(p=>esc(p.name)).join(', ')||'No matches in play.')+'</div></div>';
+  if(out.length)h+='<div class="card"><h2>Checked out ('+out.length+')</h2><div class="note">'+out.map(p=>esc(p.name)).join(', ')+'</div></div>';
+  return h;
+}
+function vPlayers(){
+  const st=stats();
+  let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" autocomplete="off" maxlength="40"></label>'
+    +'<div class="row"><label class="grow" for="pskill">Skill<select id="pskill">'+lvOpts(3)+'</select></label><label class="grow" for="pdupr">DUPR ID (optional)<input type="text" id="pdupr" autocomplete="off" maxlength="12" placeholder="e.g. 4XK7PQ"></label></div>'
+    +'<button class="btn pri" type="submit">Add to back of queue</button></form>';
+  h+='<div class="card"><h2>Roster ('+S.players.length+')</h2>'+(S.players.length?'':'<div class="note">No players yet. Add the first one above.</div>');
+  S.players.forEach(p=>{const busy=onCourt(p.id),g=st[p.id].g;
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><span class="nm">'+esc(p.name)+'</span> <span class="meta">'+(busy?'on court':p.in?'checked in':'checked out')+'</span></div>'
+      +'<select class="grow" aria-label="Skill for '+esc(p.name)+'" id="sk-'+p.id+'" data-ch="pskill" data-id="'+p.id+'" style="flex-basis:150px">'+lvOpts(p.skill)+'</select>'
+      +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(p.name)+'" id="du-'+p.id+'" data-ch="pdupr" data-id="'+p.id+'" value="'+esc(p.duprId)+'" placeholder="DUPR ID" maxlength="12" style="flex-basis:110px">'
+      +'<button class="btn sm" data-act="toggle" data-id="'+p.id+'"'+(busy?' disabled':'')+'>'+(p.in?'Check out':'Check in')+'</button>'
+      +(g||busy?'':'<button class="btn sm" data-act="rm" data-id="'+p.id+'" data-confirm="Tap again to remove">Remove</button>')+'</div>'});
+  return h+'</div>';
+}
+function vResults(){
+  const rows=ranking(),any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort();
+  let h='<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="0">All skill levels</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
+  if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
+  else{h+='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'</tr></thead><tbody>';
+    rows.forEach(r=>{const d=r.pf-r.pa;h+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'</tr>'});
+    h+='</tbody></table></div><div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
+  h+='</div><div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
+  [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">Court '+m.court+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
+      +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
+      +'<button class="btn sm" data-act="delm" data-id="'+m.id+'" data-confirm="Tap again to delete">Delete</button></div>'});
+  return h+'</div>';
+}
+function vDupr(){
+  const c=csvData();
+  let h='<div class="card"><h2>DUPR export</h2><div class="row"><span class="pill ok">'+c.ok.length+' ready</span><span class="pill">'+c.bad.length+' held back</span></div>';
+  if(!S.dupr)h+='<div class="note">DUPR Mode is off, so scores are not being collected. Turn it on in Session settings on the Courts tab.</div>';
+  if(c.bad.length)h+='<div class="note"><b>Held back</b> (fix on the Players or Results tab):<br>'+c.bad.map(([m,why])=>'Court '+m.court+' match: '+esc(why)).join('<br>')+'</div>';
+  h+='<label for="stype">Scoring used<select id="stype" data-ch="stype"><option value="SIDEOUT"'+(S.stype==='SIDEOUT'?' selected':'')+'>Side-out scoring</option><option value="RALLY"'+(S.stype==='RALLY'?' selected':'')+'>Rally scoring</option></select></label>'
+    +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.hdr?' checked':'')+'> Include the column header row</label>'
+    +'<label for="csv">CSV, one row per match, 27 columns<textarea id="csv" readonly>'+esc(c.text)+'</textarea></label>'
+    +'<div class="row"><button class="btn pri grow" data-act="dl"'+(c.ok.length?'':' disabled')+'>Download CSV</button><button class="btn grow" data-act="copy"'+(c.ok.length?'':' disabled')+'>Copy CSV</button></div></div>';
+  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Download their template once and check its columns match this file.<br>4. Select this CSV and upload.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. Session data stays in this browser on this device.</div></div>';
+  return h;
+}
+function vScreen(){
+  const w=waiting(),nx=nextMatch(),keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
+  let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
+  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">Court '+(i+1)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
+  h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
+  h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
+  w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
+  if(w.length>12)h+='<div class="note">+'+(w.length-12)+' more waiting</div>';
+  h+='</div>';
+  if(rows.length){h+='<div class="card"><h2>Standings</h2>';rows.forEach(r=>{h+='<div class="li"><span class="pos">'+r.rank+'</span><span class="grow nm">'+esc(r.p.name)+'</span><span>'+r.w+'–'+(r.g-r.w)+'</span></div>'});h+='</div>'}
+  return h+'</div>';
+}
+function watch(){
+  if(!db||unsub||!screen)return;
+  unsub=db.doc('sessions/current').onSnapshot(snap=>{
+    if(!snap.exists)return;const d=snap.data();live=true;
+    if(d&&d.state&&d.at>(S.at||0)&&!dirty&&!saving){try{S=JSON.parse(d.state)}catch(e){}}
+    render();
+  },()=>{unsub=null;live=false;render()});
+}
+function setScreen(v){
+  screen=v;try{location.hash=v?'screen':'desk'}catch(e){}
+  if(v)watch();else if(unsub){unsub();unsub=null;live=false}
+  render();window.scrollTo(0,0);
+}
+let prevSig=null,callQ=[],calling=false;
+const sigOf=c=>c?c.a.concat(c.b).join(','):'';
+function checkCalls(){
+  const sig=S.courts.map(sigOf);
+  if(prevSig)sig.forEach((x,i)=>{if(x&&x!==prevSig[i]){callQ=callQ.filter(q=>q.i!==i);callQ.push({i,x,t:Date.now()})}});
+  prevSig=sig;nextCall();
+}
+function nextCall(){
+  if(calling||!screen)return;
+  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&sigOf(S.courts[q.i])===q.x)break}
+  if(!q)return;
+  const c=S.courts[q.i],el=document.getElementById('callout');calling=true;
+  el.innerHTML='<div class="cbox"><div class="ctag">New match</div><div class="ccourt">Court '+(q.i+1)+'</div>'+vsBlock(c.a,c.b)+'</div>';el.hidden=false;
+  setTimeout(()=>{el.hidden=true;el.innerHTML='';calling=false;nextCall()},6000);
+}
+function render(){
+  document.body.classList.toggle('screen',screen);checkCalls();
+  if(screen){document.getElementById('view').innerHTML=vScreen();document.getElementById('dlg').innerHTML='';return}
+  document.getElementById('hname').textContent=S.name;
+  document.getElementById('hsub').textContent=FM[S.format][0]+' · '+S.players.filter(p=>p.in).length+' checked in · '+S.log.length+' played';
+  document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>'<button data-act="tab" data-t="'+k+'" aria-current="'+(k===tab)+'">'+l+'</button>').join('');
+  const open=document.querySelector('details')&&document.querySelector('details').open;
+  document.getElementById('view').innerHTML=({courts:vCourts,queue:vQueue,players:vPlayers,results:vResults,dupr:vDupr})[tab]();
+  if(open&&document.querySelector('details'))document.querySelector('details').open=true;
+  let d='';
+  if(dlg){const m=dlg.kind==='court'?S.courts[dlg.i]:S.log.find(x=>x.id===dlg.id);
+    if(m){const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
+      d='<div class="ov"><form class="card" id="scf"><h2>Final score</h2><div class="row"><label class="grow" for="sa">'+nm(m.a)+'<input type="number" id="sa" inputmode="numeric" min="0" max="99" value="'+(m.sa!=null?m.sa:'')+'"></label><label class="grow" for="sb">'+nm(m.b)+'<input type="number" id="sb" inputmode="numeric" min="0" max="99" value="'+(m.sb!=null?m.sb:'')+'"></label></div><div class="note" id="scerr"></div><div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="submit" class="btn pri grow">Save result</button></div></form></div>'}
+    else dlg=null}
+  document.getElementById('dlg').innerHTML=d;
+  if(d){const f=document.getElementById('sa');if(f)f.focus()}
+}
+let tt;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2800)}
+
+/* ---------- saving ---------- */
+let db=null,dl=null,saving=false,dirty=false,st;
+function setSync(ok){const e=document.getElementById('sync');e.textContent=ok?'Saved':'Saved on this device';e.className='pill ok'}
+function commit(){touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
+async function flush(){
+  if(!db||saving||!dirty)return;saving=true;dirty=false;
+  try{await db.doc('sessions/current').set({state:JSON.stringify(S),at:S.at});setSync(true)}catch(e){setSync(false)}
+  saving=false;if(dirty)flush();
+}
+(async()=>{
+  if(!window.claude||!window.claude.use)return;
+  try{dl=await window.claude.use('downloads')}catch(e){}
+  try{db=await window.claude.use('db')}catch(e){}
+  if(!db)return;
+  try{const snap=await db.doc('sessions/current').get();
+    if(snap.exists){const d=snap.data();if(d&&d.state&&!touched&&d.at>(S.at||0)){S=JSON.parse(d.state);render()}}
+    setSync(true);if(dirty)flush();
+  }catch(e){setSync(false)}
+  watch();
+})();
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
+  const a=el.dataset.act,i=+el.dataset.i,id=el.dataset.id;
+  if(el.dataset.confirm&&!el.classList.contains('armed')){el.classList.add('armed');el.dataset.old=el.textContent;el.textContent=el.dataset.confirm;setTimeout(()=>{if(el.isConnected){el.classList.remove('armed');el.textContent=el.dataset.old}},3000);return}
+  if(a==='tab'){tab=el.dataset.t;render();window.scrollTo(0,0);return}
+  if(a==='screen'){setScreen(true);return}
+  if(a==='desk'){setScreen(false);return}
+  if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
+  if(a==='closedlg'){dlg=null;render();return}
+  if(a==='score'){dlg={kind:'court',i};render();return}
+  if(a==='editm'){dlg={kind:'log',id};render();return}
+  if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
+  if(a==='dl'){const fn='dupr-'+S.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+today()+'.csv';
+    if(!dl){try{const u=URL.createObjectURL(new Blob([csvData().text],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('CSV downloaded.')}catch(err){toast('Could not download. Use Copy CSV.')}return}
+    dl.save({filename:fn,data:csvData().text}).then(()=>toast('CSV saved.'),err=>toast(err&&err.code==='declined'?'Download cancelled.':'Could not save the file. Use Copy CSV.'));return}
+  if(a==='fill'){if(!fill(i))toast('No match can be formed yet.')}
+  else if(a==='fillall'){let n=0;S.courts.forEach((c,k)=>{if(!c&&fill(k))n++});if(!n)toast('No match can be formed yet.')}
+  else if(a==='clear')S.courts[i]=null;
+  else if(a==='win')record(i,el.dataset.s);
+  else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
+  else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop()}
+  else if(a==='fresh'){S=blank();tab='players'}
+  else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in)p.q=++S.seq}
+  else if(a==='rm')S.players=S.players.filter(p=>p.id!==id);
+  else if(a==='front'){const p=P(id);p.q=Math.min(...S.players.map(x=>x.q))-1}
+  else if(a==='delm')S.log=S.log.filter(m=>m.id!==id);
+  else if(a==='swapw'){const m=S.log.find(x=>x.id===id);m.win=m.win==='a'?'b':'a'}
+  else return;
+  commit();
+});
+document.addEventListener('change',e=>{
+  const el=e.target,c=el.dataset.ch;if(!c)return;
+  if(c==='rf'){rf=+el.value;render();return}
+  if(c==='sname')S.name=el.value.trim()||'Open Play';
+  else if(c==='format')S.format=el.value;
+  else if(c==='dupr')S.dupr=el.checked;
+  else if(c==='stype')S.stype=el.value;
+  else if(c==='hdr')S.hdr=el.checked;
+  else if(c==='pskill')P(el.dataset.id).skill=+el.value;
+  else if(c==='pdupr')P(el.dataset.id).duprId=el.value.trim().toUpperCase();
+  commit();
+});
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='addf'){const nm=document.getElementById('pname').value.trim();if(!nm)return toast('Type a name first.');
+    if(S.players.some(p=>p.name.toLowerCase()===nm.toLowerCase()))return toast(nm+' is already on the roster.');
+    S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),in:true,q:++S.seq,last:null});commit();document.getElementById('pname').focus();return}
+  if(e.target.id==='scf'){const a=document.getElementById('sa').value,b=document.getElementById('sb').value,sa=parseInt(a,10),sb=parseInt(b,10),er=document.getElementById('scerr');
+    if(a===''||b===''||isNaN(sa)||isNaN(sb)||sa<0||sb<0){er.textContent='Enter both scores.';return}
+    if(sa===sb){er.textContent='Scores are tied. A match needs a winner.';return}
+    if(dlg.kind==='court')record(dlg.i,sa>sb?'a':'b',sa,sb);else{const m=S.log.find(x=>x.id===dlg.id);m.sa=sa;m.sb=sb;m.win=sa>sb?'a':'b'}
+    dlg=null;commit()}
+});
+window.addEventListener('hashchange',()=>{const v=location.hash==='#screen';if(v!==screen)setScreen(v)});
+window.addEventListener('storage',e=>{
+  if(e.key!==K||!e.newValue||!screen)return;
+  try{const n=JSON.parse(e.newValue);if(n&&n.players&&n.at>(S.at||0)){S=n;live=true;render()}}catch(err){}
+});
+render();
+</script>
+</body>
+</html>
