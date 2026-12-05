@@ -75,25 +75,25 @@ nav button[aria-current=true]{color:var(--accent);border-top-color:var(--accent)
 /* new match callout */
 #callout{position:fixed;inset:0;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
 .cbox{width:100%;max-width:1100px;display:flex;flex-direction:column;gap:18px;text-align:center;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
-.ctag{font-family:var(--display);font-weight:700;font-size:clamp(20px,4vw,48px);letter-spacing:.2em;text-transform:uppercase;background:var(--ball);color:var(--on-ball);align-self:center;padding:4px 20px;border-radius:99px}
-.ccourt{font-family:var(--display);font-weight:700;font-size:clamp(64px,16vw,220px);line-height:.95;animation:slide .7s ease-out}
+.ctag{font-family:var(--display);font-weight:700;font-size:calc(clamp(20px,4vw,48px)*var(--z,1));letter-spacing:.2em;text-transform:uppercase;background:var(--ball);color:var(--on-ball);align-self:center;padding:4px 20px;border-radius:99px}
+.ccourt{font-family:var(--display);font-weight:700;font-size:calc(clamp(64px,16vw,220px)*var(--z,1));line-height:.95;animation:slide .7s ease-out}
 #callout .tm{background:var(--surface);color:var(--ink);animation:pop .6s .25s both}
-#callout .tm span{font-size:clamp(26px,5vw,64px);font-weight:600}
-#callout .vsx{color:var(--on-accent);font-size:clamp(24px,4vw,56px)}
+#callout .tm span{font-size:calc(clamp(26px,5vw,64px)*var(--z,1));font-weight:600}
+#callout .vsx{color:var(--on-accent);font-size:calc(clamp(24px,4vw,56px)*var(--z,1))}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
 @keyframes slide{from{transform:translateY(-40px);letter-spacing:.3em;opacity:0}to{transform:none;letter-spacing:0;opacity:1}}
 /* venue screen */
 body.screen{padding-bottom:0}
 body.screen header,body.screen nav{display:none}
 body.screen main{max-width:none;padding:16px}
-.stitle{font-size:clamp(30px,4.5vw,56px);line-height:1.05;overflow-wrap:anywhere}
-.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
-body.screen .card h2{font-size:clamp(24px,3vw,40px)}
-body.screen .cn{font-size:clamp(28px,4vw,48px)}
-body.screen .tm span{font-size:clamp(20px,2.6vw,34px);font-weight:600}
-body.screen .li{font-size:clamp(18px,2.2vw,28px);padding:8px 0}
-body.screen .pos{font-size:clamp(22px,2.8vw,36px);width:1.6em}
-.openc{font-family:var(--display);font-size:clamp(22px,3vw,36px);color:var(--muted)}
+.stitle{font-size:calc(clamp(30px,4.5vw,56px)*var(--z,1));line-height:1.05;overflow-wrap:anywhere}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300px*var(--z,1)),1fr));gap:14px;align-items:start}
+body.screen .card h2{font-size:calc(clamp(24px,3vw,40px)*var(--z,1))}
+body.screen .cn{font-size:calc(clamp(28px,4vw,48px)*var(--z,1))}
+body.screen .tm span{font-size:calc(clamp(20px,2.6vw,34px)*var(--z,1));font-weight:600}
+body.screen .li{font-size:calc(clamp(18px,2.2vw,28px)*var(--z,1));padding:8px 0}
+body.screen .pos{font-size:calc(clamp(22px,2.8vw,36px)*var(--z,1));width:1.6em}
+.openc{font-family:var(--display);font-size:calc(clamp(22px,3vw,36px)*var(--z,1));color:var(--muted)}
 </style>
 </head>
 <body>
@@ -263,7 +263,7 @@ function vDupr(){
 }
 function vScreen(){
   const w=waiting(),nx=nextMatch(),keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
-  let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
+  let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
   S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">Court '+(i+1)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
@@ -286,7 +286,10 @@ function setScreen(v){
   if(v)watch();else if(unsub){unsub();unsub=null;live=false}
   render();window.scrollTo(0,0);
 }
-let prevSig=null,callQ=[],calling=false;
+let prevSig=null,callQ=[],calling=false,z=.7;
+try{const v=parseFloat(localStorage.getItem(K+'-z'));if(v>=.4&&v<=1.5)z=v}catch(e){}
+function applyZ(){if(document.documentElement)document.documentElement.style.setProperty('--z',z)}
+applyZ();
 const sigOf=c=>c?c.a.concat(c.b).join(','):'';
 function checkCalls(){
   const sig=S.courts.map(sigOf);
@@ -349,6 +352,7 @@ document.addEventListener('click',e=>{
   if(a==='tab'){tab=el.dataset.t;render();window.scrollTo(0,0);return}
   if(a==='screen'){setScreen(true);return}
   if(a==='desk'){setScreen(false);return}
+  if(a==='zm'||a==='zp'){z=Math.round(Math.min(1.5,Math.max(.4,z+(a==='zp'?.1:-.1)))*10)/10;try{localStorage.setItem(K+'-z',z)}catch(err){}applyZ();return}
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
   if(a==='closedlg'){dlg=null;render();return}
   if(a==='score'){dlg={kind:'court',i};render();return}
