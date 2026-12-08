@@ -175,12 +175,13 @@ function ranking(){
 function csvData(){
   const ok=[],bad=[];
   for(const m of S.log){const ps=[...m.a,...m.b].map(P);const miss=ps.filter(p=>!p||!p.duprId).map(p=>p?p.name:'removed player');
-    if(m.sa==null)bad.push([m,'no score entered']);else if(miss.length)bad.push([m,'missing DUPR ID for '+miss.join(', ')]);else ok.push(m)}
-  const H=['','matchType','scoreType','event','date'];['A1','A2','B1','B2'].forEach(k=>H.push('player'+k,'player'+k+'DuprId','player'+k+'ExternalId'));
-  for(let g=1;g<=5;g++)H.push('teamAGame'+g,'teamBGame'+g);
+    const ids=ps.map(p=>p&&p.duprId).filter(Boolean),dup=ps.filter(p=>p&&p.duprId&&ids.indexOf(p.duprId)!==ids.lastIndexOf(p.duprId)).map(p=>p.name);
+    if(m.sa==null)bad.push([m,'no score entered']);else if(miss.length)bad.push([m,'missing DUPR ID for '+miss.join(', ')]);else if(dup.length)bad.push([m,'same DUPR ID on more than one player: '+dup.join(', ')]);else ok.push(m)}
+  const H=['matchType','event','date'];['A1','A2','B1','B2'].forEach(k=>H.push('player'+k,'player'+k+'DuprId','player'+k+'ExternalId'));
+  for(let g=1;g<=5;g++)H.push('teamAGame'+g,'teamBGame'+g);H.push('location','scoreType');
   const q=v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const rows=ok.map(m=>{const r=['','D',S.stype,S.name,m.d];[...m.a,...m.b].forEach(id=>{const p=P(id);r.push(p.name,p.duprId,'')});r.push(m.sa,m.sb,'','','','','','','','');return r});
-  const text=(S.hdr?[H]:[]).concat(rows).map(r=>r.map(q).join(',')).join('\n');
+  const rows=ok.map(m=>{const r=['D',S.name,m.d];[...m.a,...m.b].forEach(id=>{const p=P(id);r.push(p.name,p.duprId,'')});r.push(m.sa,m.sb,'','','','','','','','',S.loc||'',S.stype);return r});
+  const text=(S.nohdr?[]:[H]).concat(rows).map(r=>r.map(q).join(',')).join('\n');
   return {ok,bad,text};
 }
 
@@ -253,12 +254,15 @@ function vDupr(){
   const c=csvData();
   let h='<div class="card"><h2>DUPR export</h2><div class="row"><span class="pill ok">'+c.ok.length+' ready</span><span class="pill">'+c.bad.length+' held back</span></div>';
   if(!S.dupr)h+='<div class="note">DUPR Mode is off, so scores are not being collected. Turn it on in Session settings on the Courts tab.</div>';
+  const cnt={};S.players.forEach(p=>{if(p.duprId)cnt[p.duprId]=(cnt[p.duprId]||0)+1});const sh=S.players.filter(p=>p.duprId&&cnt[p.duprId]>1).map(p=>p.name);
+  if(sh.length)h+='<div class="banner">These players share a DUPR ID, so their matches would be credited to the wrong account: '+esc(sh.join(', '))+'. Fix the IDs on the Players tab.</div>';
   if(c.bad.length)h+='<div class="note"><b>Held back</b> (fix on the Players or Results tab):<br>'+c.bad.map(([m,why])=>'Court '+m.court+' match: '+esc(why)).join('<br>')+'</div>';
   h+='<label for="stype">Scoring used<select id="stype" data-ch="stype"><option value="SIDEOUT"'+(S.stype==='SIDEOUT'?' selected':'')+'>Side-out scoring</option><option value="RALLY"'+(S.stype==='RALLY'?' selected':'')+'>Rally scoring</option></select></label>'
-    +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.hdr?' checked':'')+'> Include the column header row</label>'
+    +'<label for="loc">Location (venue name)<input type="text" id="loc" data-ch="loc" maxlength="60" value="'+esc(S.loc||'')+'"></label>'
+    +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.nohdr?'':' checked')+'> Include the column header row</label>'
     +'<label for="csv">CSV, one row per match, 27 columns<textarea id="csv" readonly>'+esc(c.text)+'</textarea></label>'
     +'<div class="row"><button class="btn pri grow" data-act="dl"'+(c.ok.length?'':' disabled')+'>Download CSV</button><button class="btn grow" data-act="copy"'+(c.ok.length?'':' disabled')+'>Copy CSV</button></div></div>';
-  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Download their template once and check its columns match this file.<br>4. Select this CSV and upload.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. Session data stays in this browser on this device.</div></div>';
+  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. Session data stays in this browser on this device.</div></div>';
   return h;
 }
 function vScreen(){
@@ -383,7 +387,8 @@ document.addEventListener('change',e=>{
   else if(c==='format')S.format=el.value;
   else if(c==='dupr')S.dupr=el.checked;
   else if(c==='stype')S.stype=el.value;
-  else if(c==='hdr')S.hdr=el.checked;
+  else if(c==='hdr')S.nohdr=!el.checked;
+  else if(c==='loc')S.loc=el.value.trim();
   else if(c==='pskill')P(el.dataset.id).skill=+el.value;
   else if(c==='pdupr')P(el.dataset.id).duprId=el.value.trim().toUpperCase();
   commit();
