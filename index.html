@@ -264,6 +264,28 @@ function mcTeam(t,side){const n=t.map(id=>{const p=P(id);return p?p.name:'Remove
 function calloutHTML(i,c){return '<div class="mc"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
   +'<div class="mc-logo"><b>Pikol</b><b>Nation</b><i></i></div><div class="mc-ban"><span>MATCH CALLOUT!</span></div><div class="mc-court">'+cname(i)+'</div>'
   +'<div class="mc-row">'+mcTeam(c.a,'l')+'<div class="mc-vs"><b>VS</b></div>'+mcTeam(c.b,'r')+'</div></div>'}
+/* ---------- voice callouts ---------- */
+const VOICES=[['orion','Orion (male)'],['zeus','Zeus (male, deep)'],['apollo','Apollo (male)'],['arcas','Arcas (male)'],['thalia','Thalia (female)'],['luna','Luna (female)'],['asteria','Asteria (female)'],['athena','Athena (female)']];
+let VO={on:false},voReady=false;try{VO=JSON.parse(localStorage.getItem(K+'-vo'))||VO}catch(e){}
+const aud=typeof Audio!=='undefined'?new Audio():null;
+const cnameRaw=i=>(S.cnames&&S.cnames[i])||'Court '+(i+1);
+function sayText(i,c){const nm=t=>t.map(id=>{const p=P(id);return p?p.name:'a player'}).join(' and ');
+  return 'Match callout! '+cnameRaw(i)+'. '+nm(c.a)+', versus, '+nm(c.b)+'. Please head to '+cnameRaw(i)+'.'}
+function sayLocal(text){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.rate=.95;u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
+function speak(text){
+  if(!VO.on)return Promise.resolve();
+  const cap=new Promise(res=>setTimeout(res,16000));
+  const run=(async()=>{
+    try{if(!(CF.url&&CF.key&&aud))throw 0;
+      const r=await fetch(CF.url.replace(/\/+$/,'')+'/speak',{method:'POST',headers:{'content-type':'application/json','x-desk-key':CF.key},body:JSON.stringify({text,voice:S.voice||'orion'})});
+      if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob());
+      await new Promise((res,rej)=>{aud.onended=res;aud.onerror=rej;aud.src=u;aud.play().catch(rej)});URL.revokeObjectURL(u)}
+    catch(e){await sayLocal(text)}})();
+  return Promise.race([run,cap]);
+}
+function showCall(i,c,done){const el=document.getElementById('callout');el.innerHTML=calloutHTML(i,c);el.hidden=false;
+  let open=true;const close=()=>{if(!open)return;open=false;el.hidden=true;el.innerHTML='';el.onclick=null;try{if(aud)aud.pause();speechSynthesis.cancel()}catch(e){}done&&done()};
+  el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,8000)),speak(sayText(i,c))]).then(close)}
 function vsBlock(a,b){return '<div class="vs"><div class="tm"><b>Team 1</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>Team 2</b>'+b.map(pn).join('')+'</div></div>'}
 
 function vCourts(){
@@ -275,6 +297,8 @@ function vCourts(){
     +'<div class="note">'+FM[S.format][1]+'</div>'
     +'<div class="row"><span class="grow"><b>Courts: '+S.courts.length+'</b></span><button class="btn sm" data-act="cminus" aria-label="Remove a court">−</button><button class="btn sm" data-act="cplus" aria-label="Add a court">+</button></div>'
     +S.courts.map((c,i)=>'<label for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label>').join('')
+    +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
+    +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
@@ -353,7 +377,7 @@ function vDupr(){
 }
 function vScreen(){
   const w=waiting(),nx=nextMatch(),keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
-  let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
+  let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
   S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
@@ -390,9 +414,7 @@ function nextCall(){
   if(calling||!screen)return;
   let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&sigOf(S.courts[q.i])===q.x)break}
   if(!q)return;
-  const c=S.courts[q.i],el=document.getElementById('callout');calling=true;
-  el.innerHTML=calloutHTML(q.i,c);el.hidden=false;
-  setTimeout(()=>{el.hidden=true;el.innerHTML='';calling=false;nextCall()},8000);
+  calling=true;showCall(q.i,S.courts[q.i],()=>{calling=false;nextCall()});
 }
 function render(){
   document.body.classList.toggle('screen',screen);checkCalls();
@@ -442,7 +464,8 @@ document.addEventListener('click',e=>{
   if(el.dataset.confirm&&!el.classList.contains('armed')){el.classList.add('armed');el.dataset.old=el.textContent;el.textContent=el.dataset.confirm;setTimeout(()=>{if(el.isConnected){el.classList.remove('armed');el.textContent=el.dataset.old}},3000);return}
   if(a==='tab'){tab=el.dataset.t;render();window.scrollTo(0,0);return}
   if(a==='screen'){setScreen(true);return}
-  if(a==='pcall'){const k=S.courts.findIndex(c=>c),t=k>=0?S.courts[k]:nextMatch();if(!t)return toast('Add four players to preview the callout.');const el=document.getElementById('callout');el.innerHTML=calloutHTML(k>=0?k:0,t);el.hidden=false;el.onclick=()=>{el.hidden=true;el.innerHTML='';el.onclick=null};setTimeout(()=>{if(!calling&&el.onclick){el.hidden=true;el.innerHTML='';el.onclick=null}},8000);return}
+  if(a==='pcall'){if(calling)return;const k=S.courts.findIndex(c=>c),t=k>=0?S.courts[k]:nextMatch();if(!t)return toast('Add four players to preview the callout.');calling=true;voReady=true;showCall(k>=0?k:0,t,()=>{calling=false});return}
+  if(a==='vo'){if(VO.on&&!voReady){voReady=true}else{VO.on=!VO.on;voReady=VO.on}try{localStorage.setItem(K+'-vo',JSON.stringify(VO))}catch(err){}render();if(VO.on)speak('Voice callouts are on.');else{try{if(aud)aud.pause();speechSynthesis.cancel()}catch(err){}}return}
   if(a==='desk'){setScreen(false);return}
   if(a==='zm'||a==='zp'){z=Math.round(Math.min(1.5,Math.max(.4,z+(a==='zp'?.1:-.1)))*10)/10;try{localStorage.setItem(K+'-z',z)}catch(err){}applyZ();return}
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
@@ -475,6 +498,7 @@ document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.ch;if(!c)return;
   if(c==='rf'){rf=+el.value;render();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
+  else if(c==='voice')S.voice=el.value;
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format')S.format=el.value;
   else if(c==='dupr')S.dupr=el.checked;
