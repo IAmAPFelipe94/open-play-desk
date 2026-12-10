@@ -288,38 +288,119 @@ function speak(text){
 function showCall(i,c,done){const el=document.getElementById('callout');el.innerHTML=calloutHTML(i,c);el.hidden=false;
   let open=true;const close=()=>{if(!open)return;open=false;el.hidden=true;el.innerHTML='';el.onclick=null;try{if(aud)aud.pause();speechSynthesis.cancel()}catch(e){}done&&done()};
   el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,8000)),speak(sayText(i,c))]).then(close)}
-/* ---------- player cards ---------- */
-function fitText(x,t,max,size,font){let s=size;do{x.font=font.replace('%',s);if(x.measureText(t).width<=max)break;s-=2}while(s>18);return s}
+/* ---------- player cards and awards ---------- */
+const SHF='Anton,Impact,"Arial Narrow",sans-serif',BDF='Barlow,system-ui,sans-serif';
+function fitText(x,t,max,size,font,min){let s=size;const lo=min||18;for(;;){x.font=font.replace('%',s);if(x.measureText(t).width<=max||s<=lo)break;s-=2}return s}
 function spaced(x,t,px,py,sp){try{x.letterSpacing=sp+'px';x.fillText(t,px,py);x.letterSpacing='0px'}catch(e){x.fillText(t,px,py)}}
-async function drawCard(id){
-  const p=P(id);if(!p)return null;const keep=rf;rf=0;const rows=ranking();rf=keep;
-  const r=rows.find(q=>q.p.id===id)||{g:0,w:0,rate:0,pf:0,pa:0,rank:0};
+function wrap2(x,t,max){if(x.measureText(t).width<=max)return [t];const w=t.split(' ');let best=null;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),m=Math.max(x.measureText(a).width,x.measureText(b).width);if(!best||m<best.m)best={m,l:[a,b]}}return best?best.l:[t]}
+const pname=id=>{const p=P(id);return p?p.name:'Removed player'};
+async function cardBase(){
   try{if(document.fonts)await Promise.all([document.fonts.load('400 100px Anton'),document.fonts.load('700 40px Barlow'),document.fonts.load('600 20px Barlow')])}catch(e){}
-  const c=document.createElement('canvas');c.width=c.height=1080;const x=c.getContext('2d'),SH='Anton,Impact,"Arial Narrow",sans-serif',BD='Barlow,system-ui,sans-serif';
+  const c=document.createElement('canvas');c.width=c.height=1080;const x=c.getContext('2d');
   x.fillStyle='#08080a';x.fillRect(0,0,1080,1080);
-  let g=x.createRadialGradient(140,300,40,140,300,900);g.addColorStop(0,'rgba(240,33,44,.50)');g.addColorStop(.55,'rgba(240,33,44,.10)');g.addColorStop(1,'rgba(240,33,44,0)');x.fillStyle=g;x.fillRect(0,0,1080,1080);
+  const g=x.createRadialGradient(140,300,40,140,300,900);g.addColorStop(0,'rgba(240,33,44,.50)');g.addColorStop(.55,'rgba(240,33,44,.10)');g.addColorStop(1,'rgba(240,33,44,0)');x.fillStyle=g;x.fillRect(0,0,1080,1080);
   x.fillStyle='rgba(240,33,44,.55)';for(let yy=0;yy<420;yy+=18)for(let xx=620;xx<1080;xx+=18){const k=Math.max(0,1-Math.hypot(1080-xx,yy)/520);if(k>0){x.beginPath();x.arc(xx,yy,5*k,0,7);x.fill()}}
-  try{const im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SIL[p.g==='f'?'f':'m'].replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" '))});
-    x.save();x.globalAlpha=.95;x.shadowColor='#f0212c';x.shadowBlur=40;x.drawImage(im,610,96,400,500);x.restore()}catch(e){}
-  g=x.createLinearGradient(0,380,0,620);g.addColorStop(0,'rgba(8,8,10,0)');g.addColorStop(1,'rgba(8,8,10,1)');x.fillStyle=g;x.fillRect(560,380,520,240);
+  return {c,x};
+}
+async function cardFigs(x,ids,bottom,maxH){
+  const h=Math.max(0,Math.min(maxH||500,bottom-96));if(h<150)return;const w=h*.8,n=Math.min(ids.length,2);
+  for(let k=0;k<n;k++){try{const p=P(ids[k]),im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SIL[p&&p.g==='f'?'f':'m'].replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" '))});
+    x.save();x.globalAlpha=.95;x.shadowColor='#f0212c';x.shadowBlur=40;x.drawImage(im,1010-w-(n-1-k)*w*.72,bottom-h,w,h);x.restore()}catch(e){}}
+  const g=x.createLinearGradient(0,bottom-h*.42,0,bottom+2);g.addColorStop(0,'rgba(8,8,10,0)');g.addColorStop(1,'rgba(8,8,10,1)');x.fillStyle=g;x.fillRect(380,bottom-h*.42,700,h*.42+4);
+}
+function cardChrome(x){
   x.fillStyle='#ffe100';x.beginPath();x.arc(110,110,40,0,7);x.fill();x.fillStyle='#111';[[96,96],[124,96],[110,112],[94,126],[126,126]].forEach(([a,b])=>{x.beginPath();x.arc(a,b,6,0,7);x.fill()});
-  x.textBaseline='alphabetic';x.font='italic 400 44px '+SH;x.fillStyle='#f4f4f4';x.fillText('PIKOL',172,126);const pw=x.measureText('PIKOL ').width;x.fillStyle='#f0212c';x.fillText('NATION',172+pw,126);
-  x.fillStyle='#ffe100';x.font='700 26px '+BD;spaced(x,r.rank===1&&r.g?'★  SESSION LEADER':'●  AWARD',70,566,9);
-  x.fillStyle='#fff';const ts=fitText(x,'PLAYER CARD',940,150,'italic 400 %px '+SH);x.font='italic 400 '+ts+'px '+SH;x.fillText('PLAYER CARD',66,728);
-  x.fillStyle='#ffe100';x.shadowColor='#ffe100';x.shadowBlur=18;x.fillRect(70,764,86,6);x.shadowBlur=0;
-  x.fillStyle='#a6a6ae';x.font='600 20px '+BD;spaced(x,'AWARDED TO',70,806,6);
-  x.fillStyle='#fff';const ns=fitText(x,p.name,940,50,'700 %px '+BD);x.font='700 '+ns+'px '+BD;x.fillText(p.name,70,856);
-  const stt=[['GAMES',String(r.g)],['RECORD',r.w+'W–'+(r.g-r.w)+'L'],['WIN RATE',Math.round(r.rate*100)+'%']];if(r.rank)stt.push(['RANK','#'+r.rank+' of '+rows.length]);if(S.log.some(m=>m.sa!=null)&&r.g){const d=r.pf-r.pa;stt.push(['POINTS',(d>0?'+':'')+d])}
-  let sx=70;stt.forEach(([l,v])=>{x.font='600 17px '+BD;x.fillStyle='#a6a6ae';spaced(x,l,sx,898,4);const lw=x.measureText(l).width+l.length*4;x.font='700 32px '+BD;x.fillStyle='#fff';x.fillText(v,sx,940);sx+=Math.max(lw,x.measureText(v).width)+44});
+  x.textBaseline='alphabetic';x.textAlign='left';x.font='italic 400 44px '+SHF;x.fillStyle='#f4f4f4';x.fillText('PIKOL',172,112);const pw=x.measureText('PIKOL ').width;x.fillStyle='#f0212c';x.fillText('NATION',172+pw,112);
+  x.fillStyle='#d0d0d6';x.font='600 22px '+BDF;x.fillText('Open Play',174,146);
   x.fillStyle='rgba(255,255,255,.22)';x.fillRect(70,972,940,1);
-  x.fillStyle='#fff';x.font='700 20px '+BD;spaced(x,'PIKOL NATION OPEN PLAY',70,1010,4);
-  x.fillStyle='#a6a6ae';x.font='600 17px '+BD;x.textAlign='right';const ft=(S.name+'  ·  '+today()).toUpperCase();fitText(x,ft,480,17,'600 %px '+BD);x.fillText(ft,1010,1010);x.textAlign='left';
+  x.fillStyle='#fff';x.font='700 20px '+BDF;spaced(x,'PIKOL NATION OPEN PLAY',70,1010,4);
+  x.fillStyle='#a6a6ae';x.textAlign='right';const ft=(S.name+'  ·  '+today()).toUpperCase();fitText(x,ft,480,17,'600 %px '+BDF,11);x.fillText(ft,1010,1010);x.textAlign='left';
+}
+/* a: {tag,title,ids,label,hl} or {..., stats:[[label,value]]} */
+async function drawAward(a){
+  const {c,x}=await cardBase(),names=a.ids.map(pname).join(' & ');
+  x.font='700 50px '+BDF;let ns=fitText(x,names,940,50,'700 %px '+BDF,40),nl=[names];if(x.measureText(names).width>940){ns=44;x.font='700 44px '+BDF;nl=wrap2(x,names,940);nl=nl.map(l=>{x.font='700 44px '+BDF;return l});const widest=nl.reduce((m,l)=>Math.max(m,x.measureText(l).width),0);if(widest>940)ns=Math.max(26,Math.floor(44*940/widest))}
+  const nameLast=856,nameFirst=nameLast-(nl.length-1)*(ns+8),awY=nameFirst-ns-2,barY=awY-44;
+  x.font='italic 400 150px '+SHF;let ts=fitText(x,a.title,940,150,'italic 400 %px '+SHF,112),tl=[a.title];
+  if(x.measureText(a.title).width>940){x.font='italic 400 150px '+SHF;tl=wrap2(x,a.title,940);ts=150;for(;;){x.font='italic 400 '+ts+'px '+SHF;if(tl.every(l=>x.measureText(l).width<=940)||ts<=70)break;ts-=2}}
+  const tLast=barY-30,tFirst=tLast-(tl.length-1)*ts*1.04,tagY=tFirst-ts*.92-24;
+  await cardFigs(x,a.ids,tagY-34,500);cardChrome(x);
+  x.fillStyle='#ffe100';x.font='700 26px '+BDF;spaced(x,(a.tag||'●')+'  '+(a.tagText||'AWARD'),70,tagY,9);
+  x.fillStyle='#fff';x.font='italic 400 '+ts+'px '+SHF;tl.forEach((l,k)=>x.fillText(l,66,tFirst+k*ts*1.04));
+  x.fillStyle='#ffe100';x.shadowColor='#ffe100';x.shadowBlur=18;x.fillRect(70,barY,86,6);x.shadowBlur=0;
+  x.fillStyle='#a6a6ae';x.font='600 20px '+BDF;spaced(x,'AWARDED TO',70,awY,6);
+  x.fillStyle='#fff';x.font='700 '+ns+'px '+BDF;nl.forEach((l,k)=>x.fillText(l,70,nameFirst+k*(ns+8)));
+  const stt=a.stats||[[a.label||'HIGHLIGHT',a.hl]];let sx=70;
+  stt.forEach(([l,v])=>{x.font='600 17px '+BDF;x.fillStyle='#a6a6ae';spaced(x,l,sx,898,4);const lw=x.measureText(l).width+l.length*4;x.font='700 32px '+BDF;x.fillStyle='#fff';x.fillText(v,sx,940);sx+=Math.max(lw,x.measureText(v).width)+44});
   return c;
 }
+function rr(x,X,Y,W,H,R){x.beginPath();x.moveTo(X+R,Y);x.arcTo(X+W,Y,X+W,Y+H,R);x.arcTo(X+W,Y+H,X,Y+H,R);x.arcTo(X,Y+H,X,Y,R);x.arcTo(X,Y,X+W,Y,R);x.closePath()}
+async function drawPodium(A){
+  const {c,x}=await cardBase(),top=A.podium;await cardFigs(x,top.slice(0,1).map(r=>r.p.id),376,270);cardChrome(x);
+  x.fillStyle='#ffe100';x.font='700 26px '+BDF;spaced(x,'★  SESSION PODIUM',70,410,9);
+  x.fillStyle='#fff';x.font='italic 400 120px '+SHF;x.fillText('TOP '+top.length,66,548);
+  x.fillStyle='#a6a6ae';x.font='600 17px '+BDF;spaced(x,'RANKED BY WIN RATE  ·  MIN '+A.ming+' GAME'+(A.ming>1?'S':''),70,580,4);
+  x.fillStyle='#ffe100';x.shadowColor='#ffe100';x.shadowBlur=18;x.fillRect(70,596,86,6);x.shadowBlur=0;
+  const medal=['#ffc81a','#c9ccd4','#d9803d'];let y=622;
+  top.forEach((r,k)=>{const H=k?94:106;x.fillStyle=k?'rgba(255,255,255,.07)':'rgba(255,225,0,.10)';rr(x,70,y,940,H,18);x.fill();x.strokeStyle=k?'rgba(255,255,255,.16)':'rgba(255,225,0,.55)';x.lineWidth=1.5;x.stroke();
+    x.fillStyle=medal[k];x.beginPath();x.arc(118,y+H/2,k?25:29,0,7);x.fill();x.fillStyle='#111';x.font='700 26px '+BDF;x.textAlign='center';x.fillText(String(k+1),118,y+H/2+9);x.textAlign='left';
+    const d=r.pf-r.pa,rec=r.w+'W–'+(r.g-r.w)+'L';x.font='700 24px '+BDF;const dw=A.scored?x.measureText((d>0?'+':'')+d).width+16:0,rw=x.measureText(rec).width;
+    if(A.scored){x.fillStyle='#ffe100';x.textAlign='right';x.fillText((d>0?'+':'')+d,988,y+H/2+8);x.textAlign='left'}
+    x.fillStyle='#fff';x.textAlign='right';x.fillText(rec,988-dw,y+H/2+8);x.textAlign='left';
+    const maxN=988-dw-rw-28-166,sk=A.streak(r.p.id),ny=sk>=2?y+H/2+2:y+H/2+14;x.fillStyle='#fff';let nm=r.p.name;const fs=k?40:46;x.font='700 '+fs+'px '+BDF;while(x.measureText(nm).width>maxN&&nm.length>4)nm=nm.slice(0,-2).trimEnd()+'…';x.fillText(nm,166,ny);
+    if(sk>=2){x.fillStyle='#ffe100';x.font='700 15px '+BDF;spaced(x,sk+' IN A ROW',168,y+H/2+30,3)}
+    y+=H+14});
+  return c;
+}
+function awardData(){
+  const seq={},partners={},pairs={};S.players.forEach(p=>{seq[p.id]=[];partners[p.id]=new Set()});let close=null;
+  for(const m of S.log){[['a',m.a],['b',m.b]].forEach(([k,t])=>{const w=m.win===k;t.forEach(id=>{if(seq[id])seq[id].push(w)});
+      if(t.length===2&&seq[t[0]]&&seq[t[1]]){partners[t[0]].add(t[1]);partners[t[1]].add(t[0]);const key=[...t].sort().join('|'),pr=pairs[key]||(pairs[key]={ids:[...t],g:0,w:0});pr.g++;if(w)pr.w++}});
+    if(m.sa!=null){const d=Math.abs(m.sa-m.sb);if(!close||d<close.d)close={d,m}}}
+  const keep=rf;rf=0;const rows=ranking();rf=keep;const st=stats(),ids=S.players.map(p=>p.id).filter(id=>seq[id].length);
+  const streak=id=>{let b=0,k=0;(seq[id]||[]).forEach(w=>{k=w?k+1:0;if(k>b)b=k});return b};
+  const best=(arr,score)=>{let top=null,ts=-Infinity;arr.forEach(a=>{const s=score(a);if(s!=null&&s>ts){ts=s;top=a}});return top};
+  let ming=1;for(const n of [5,4,3,2])if(rows.filter(r=>r.g>=n).length>=3){ming=n;break}
+  const pct=v=>Math.round(v*100)+'%',rec=id=>st[id].w+'-'+(st[id].g-st[id].w),list=[];
+  const mvp=rows.length?rows[0].p.id:null;
+  if(mvp)list.push({k:'mvp',tag:'★',title:'MVP OF THE SESSION',ids:[mvp],hl:rec(mvp)+' · '+pct(st[mvp].rate)+' wins'});
+  const hs=best(ids,id=>streak(id)>=2?streak(id)+st[id].rate/10:null);if(hs)list.push({k:'streak',title:'HOT STREAK',ids:[hs],hl:streak(hs)+' wins in a row'});
+  const hh=best(ids.filter(id=>id!==mvp&&st[id].g>=ming),id=>st[id].rate>=.5?st[id].rate+st[id].g/1000:null);if(hh)list.push({k:'hand',title:'HOT HAND',ids:[hh],hl:rec(hh)+' · '+pct(st[hh].rate)+' wins'});
+  const ir=best(ids,id=>st[id].g>=2?st[id].g+st[id].w/100:null);if(ir)list.push({k:'iron',title:'IRON PLAYER',ids:[ir],hl:st[ir].g+' matches played'});
+  const dt=best(Object.values(pairs),p=>p.g>=2&&p.w*2>p.g?p.w+p.w/p.g/10:null);if(dt)list.push({k:'dream',title:'DREAM TEAM',ids:dt.ids,hl:dt.w+'-'+(dt.g-dt.w)+' together'});
+  const sb=best(ids,id=>partners[id].size>=2?partners[id].size+st[id].g/100:null);if(sb)list.push({k:'social',title:'SOCIAL BUTTERFLY',ids:[sb],hl:partners[sb].size+' different partners'});
+  if(close&&close.d<=2){const m=close.m;list.push({k:'ice',title:'ICE IN VEINS',ids:(m.win==='a'?m.a:m.b).filter(id=>P(id)),hl:Math.max(m.sa,m.sb)+'-'+Math.min(m.sa,m.sb)+' (margin '+close.d+')'})}
+  const lead=id=>{let n=0;for(const w of seq[id]){if(w)break;n++}return n},after=id=>seq[id].slice(lead(id)).filter(Boolean).length;
+  const cb=best(ids,id=>lead(id)>=2&&after(id)>=2?after(id)+lead(id)/10:null);if(cb)list.push({k:'comeback',title:'COMEBACK KID',ids:[cb],hl:'0-'+lead(cb)+' → won '+after(cb)});
+  const half=id=>{const s=seq[id],h=Math.floor(s.length/2),r=a=>a.filter(Boolean).length/a.length;return s.length>=4?[r(s.slice(0,h)),r(s.slice(h))]:null};
+  const mi=best(ids,id=>{const h=half(id);return h&&h[1]-h[0]>=.2?h[1]-h[0]:null});if(mi){const h=half(mi);list.push({k:'improved',title:'MOST IMPROVED',ids:[mi],hl:pct(h[0])+' → '+pct(h[1])+' wins'})}
+  list.forEach(a=>{a.ids=a.ids.filter(id=>P(id))});
+  const podium=rows.filter(r=>r.g>=ming).sort((a,b)=>b.rate-a.rate||b.w-a.w||(b.pf-b.pa)-(a.pf-a.pa)).slice(0,3);
+  return {list:list.filter(a=>a.ids.length),rows,st,streak,ming,podium,scored:S.log.some(m=>m.sa!=null)};
+}
+function playerAward(id){const A=awardData(),r=A.rows.find(q=>q.p.id===id)||{g:0,w:0,rate:0,pf:0,pa:0,rank:0};
+  const stt=[['GAMES',String(r.g)],['RECORD',r.w+'W–'+(r.g-r.w)+'L'],['WIN RATE',Math.round(r.rate*100)+'%']];if(r.rank)stt.push(['RANK','#'+r.rank+' of '+A.rows.length]);if(A.scored&&r.g){const d=r.pf-r.pa;stt.push(['POINTS',(d>0?'+':'')+d])}
+  return {k:'player',title:'PLAYER CARD',ids:[id],stats:stt,tag:r.rank===1&&r.g?'★':'●',tagText:r.rank===1&&r.g?'SESSION LEADER':'AWARD'}}
+const slug=t=>t.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase();
 let cardBlob=null,cardName='';
-async function showCard(id){const c=await drawCard(id);if(!c)return;const p=P(id);cardName='pikol-nation-player-card-'+p.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()+'.png';
-  cardBlob=await new Promise(r=>c.toBlob(r,'image/png'));const url=c.toDataURL('image/png');
-  document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="Player card for '+esc(p.name)+'"><img src="'+url+'" alt="Player card for '+esc(p.name)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+async function showImg(c,name,label){if(!c)return;cardName=name;cardBlob=await toBlob(c);
+  document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="'+esc(label)+'"><img src="'+c.toDataURL('image/png')+'" alt="'+esc(label)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
+async function showCard(id){if(!P(id))return;showImg(await drawAward(playerAward(id)),'pikol-nation-player-card-'+slug(pname(id))+'.png','Player card for '+pname(id))}
+async function showAward(k){const A=awardData();if(k==='podium'){if(!A.podium.length)return;return showImg(await drawPodium(A),'pikol-nation-top-'+A.podium.length+'.png','Session podium')}
+  const a=A.list.find(q=>q.k===k);if(a)showImg(await drawAward(a),'pikol-nation-'+slug(a.title)+'.png',a.title+' award')}
+async function allAwards(){const A=awardData(),files=[];toast('Making the award cards…');
+  if(A.podium.length)files.push(new File([await toBlob(await drawPodium(A))],'pikol-nation-01-top-'+A.podium.length+'.png',{type:'image/png'}));
+  let n=2;for(const a of A.list)files.push(new File([await toBlob(await drawAward(a))],'pikol-nation-'+String(n++).padStart(2,'0')+'-'+slug(a.title)+'.png',{type:'image/png'}));
+  if(!files.length)return toast('No awards yet.');
+  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Pikol Nation session awards'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  for(const f of files){const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=f.name;document.body.appendChild(l);l.click();l.remove();await new Promise(r=>setTimeout(r,350));URL.revokeObjectURL(u)}
+  toast(files.length+' award cards downloaded.')}
+function vAwards(){const A=awardData();if(!A.list.length&&!A.podium.length)return '';
+  let h='<div class="card"><h2>Session awards</h2><div class="note">Worked out from the match log. Tap Card to open one as an image you can share.</div>';
+  if(A.podium.length)h+='<div class="li"><div class="grow"><div class="nm">Top '+A.podium.length+' podium</div><div class="meta">'+A.podium.map(r=>esc(r.p.name)).join(', ')+'</div></div><button class="btn sm" data-act="award" data-k="podium">Card</button></div>';
+  A.list.forEach(a=>{h+='<div class="li"><div class="grow"><div class="nm">'+esc(a.title.charAt(0)+a.title.slice(1).toLowerCase())+'</div><div class="meta">'+a.ids.map(id=>esc(pname(id))).join(' &amp; ')+' · '+esc(a.hl)+'</div></div><button class="btn sm" data-act="award" data-k="'+a.k+'">Card</button></div>'});
+  return h+'<button class="btn" data-act="allawards">Share or download all award cards</button></div>'}
 function vsBlock(a,b){return '<div class="vs"><div class="tm"><b>Team 1</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>Team 2</b>'+b.map(pn).join('')+'</div></div>'}
 
 function vCourts(){
@@ -387,7 +468,7 @@ function vResults(){
   else{h+='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'<th><span aria-hidden="true">Card</span></th></tr></thead><tbody>';
     rows.forEach(r=>{const d=r.pf-r.pa;h+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'<td><button class="btn sm" data-act="card" data-id="'+r.p.id+'" aria-label="Player card for '+esc(r.p.name)+'">Card</button></td></tr>'});
     h+='</tbody></table></div><div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
-  h+='</div><div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
+  h+='</div>'+vAwards()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
     h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
       +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
@@ -505,6 +586,8 @@ document.addEventListener('click',e=>{
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
   if(a==='closedlg'){dlg=null;render();return}
   if(a==='card'){showCard(id);return}
+  if(a==='award'){showAward(el.dataset.k);return}
+  if(a==='allawards'){allAwards();return}
   if(a==='closecard'){if(e.target.closest('.pcard')&&el.classList.contains('ov'))return;document.getElementById('dlg').innerHTML='';cardBlob=null;return}
   if(a==='dlcard'){if(!cardBlob)return;try{const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=cardName;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Card downloaded.')}catch(err){toast('Could not download here. Press and hold the image to save it.')}return}
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Pikol Nation player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
