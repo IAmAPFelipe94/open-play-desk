@@ -126,8 +126,27 @@ let S=null,tab='courts',rf=0,dlg=null,touched=false,screen=location.hash==='#scr
 try{const r=localStorage.getItem(K);if(r)S=JSON.parse(r)}catch(e){}
 if(!S||!S.players)S=sample();
 
+/* ---------- saved players ---------- */
+let R=[],CF={};
+try{R=JSON.parse(localStorage.getItem(K+'-roster'))||[]}catch(e){}
+try{CF=JSON.parse(localStorage.getItem(K+'-cf'))||{}}catch(e){}
+if(!CF.url)CF.url='https://openplay-players.apfelipe94.workers.dev';
+const rkey=n=>String(n||'').trim().toLowerCase(),rFind=n=>R.find(x=>rkey(x.name)===rkey(n));
+const rSort=()=>R.sort((a,b)=>a.name.localeCompare(b.name));
+function rStore(){try{localStorage.setItem(K+'-roster',JSON.stringify(R))}catch(e){}if(db){try{db.doc('roster/main').set({list:JSON.stringify(R),at:Date.now()}).catch(()=>{})}catch(e){}}}
+function cf(method,path,body){return fetch(CF.url.replace(/\/+$/,'')+path,{method,headers:{'content-type':'application/json','x-desk-key':CF.key||''},body:body?JSON.stringify(body):undefined}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})}
+function rUpsert(p){if(!p||!p.name)return;const rec={name:p.name,duprId:p.duprId||'',skill:p.skill||3},e=rFind(p.name);
+  if(e){if(e.duprId===rec.duprId&&e.skill===rec.skill)return;Object.assign(e,rec)}else R.push(rec);
+  rSort();rStore();if(CF.url&&CF.key)cf('PUT','/players',rec).catch(()=>toast('Player database not reachable. Saved on this device.'))}
+function rMerge(list){(list||[]).forEach(x=>{if(!x||!x.name)return;const e=rFind(x.name);if(e){e.duprId=x.duprId||e.duprId;e.skill=x.skill||e.skill}else R.push({name:x.name,duprId:x.duprId||'',skill:x.skill||3})});rSort();rStore()}
+async function rSync(say){if(!CF.url||!CF.key)return;
+  try{const remote=(await cf('GET','/players')).players||[],miss=R.filter(x=>!remote.some(y=>rkey(y.name)===rkey(x.name)));
+    rMerge(remote);if(miss.length)await cf('PUT','/players',miss);if(say)toast('Player database synced: '+R.length+' players.');if(tab==='players'&&!dlg)render()}
+  catch(e){if(say)toast('Could not reach the player database. Check the URL and key.')}}
+
 /* ---------- logic ---------- */
 const P=id=>S.players.find(p=>p.id===id);
+const cname=i=>esc((S.cnames&&S.cnames[i])||'Court '+(i+1)),mcourt=m=>esc(m.cn||'Court '+m.court);
 const onCourt=id=>S.courts.some(c=>c&&(c.a.includes(id)||c.b.includes(id)));
 const waiting=()=>S.players.filter(p=>p.in&&!onCourt(p.id)).sort((a,b)=>a.q-b.q);
 function stats(){
@@ -160,7 +179,7 @@ function nextMatch(){const f=pick(waiting());return f?teams(f):null}
 function fill(i){const t=nextMatch();if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
 function record(i,win,sa,sb){
   const c=S.courts[i];if(!c)return;
-  S.log.push({id:'m'+(++S.n),court:i+1,a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
+  S.log.push({id:'m'+(++S.n),court:i+1,cn:(S.cnames&&S.cnames[i])||'',a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
   const W=win==='a'?c.a:c.b,L=win==='a'?c.b:c.a;
   W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W'}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L'}});
   S.courts[i]=null;
@@ -199,6 +218,7 @@ function vCourts(){
     +'<label for="fmt">Matching style<select id="fmt" data-ch="format">'+Object.keys(FM).map(k=>'<option value="'+k+'"'+(k===S.format?' selected':'')+'>'+FM[k][0]+'</option>').join('')+'</select></label>'
     +'<div class="note">'+FM[S.format][1]+'</div>'
     +'<div class="row"><span class="grow"><b>Courts: '+S.courts.length+'</b></span><button class="btn sm" data-act="cminus" aria-label="Remove a court">−</button><button class="btn sm" data-act="cplus" aria-label="Add a court">+</button></div>'
+    +S.courts.map((c,i)=>'<label for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label>').join('')
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
   h+='<button class="btn" data-act="screen">Open venue screen</button>';
@@ -206,8 +226,8 @@ function vCourts(){
   h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
     +'<button class="btn pri" data-act="fillall"'+(nx&&open?'':' disabled')+'>Fill open courts</button></div>';
   S.courts.forEach((c,i)=>{
-    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">Court '+(i+1)+'</span><span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nx?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">Court '+(i+1)+'</span><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span><span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nx?'':' disabled')+'>Send next match here</button></div>';return}
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -224,7 +244,7 @@ function vQueue(){
 }
 function vPlayers(){
   const st=stats();
-  let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" autocomplete="off" maxlength="40"></label>'
+  let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" list="rl" autocomplete="off" maxlength="40"></label><datalist id="rl">'+R.filter(x=>!S.players.some(p=>rkey(p.name)===rkey(x.name))).map(x=>'<option value="'+esc(x.name)+'">').join('')+'</datalist>'
     +'<div class="row"><label class="grow" for="pskill">Skill<select id="pskill">'+lvOpts(3)+'</select></label><label class="grow" for="pdupr">DUPR ID (optional)<input type="text" id="pdupr" autocomplete="off" maxlength="12" placeholder="e.g. 4XK7PQ"></label></div>'
     +'<button class="btn pri" type="submit">Add to back of queue</button></form>';
   h+='<div class="card"><h2>Roster ('+S.players.length+')</h2>'+(S.players.length?'':'<div class="note">No players yet. Add the first one above.</div>');
@@ -234,7 +254,16 @@ function vPlayers(){
       +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(p.name)+'" id="du-'+p.id+'" data-ch="pdupr" data-id="'+p.id+'" value="'+esc(p.duprId)+'" placeholder="DUPR ID" maxlength="12" style="flex-basis:110px">'
       +'<button class="btn sm" data-act="toggle" data-id="'+p.id+'"'+(busy?' disabled':'')+'>'+(p.in?'Check out':'Check in')+'</button>'
       +(g||busy?'':'<button class="btn sm" data-act="rm" data-id="'+p.id+'" data-confirm="Tap again to remove">Remove</button>')+'</div>'});
-  return h+'</div>';
+  h+='</div><details class="card"><summary><b>Saved players ('+R.length+')</b> <span class="note">'+(db?'kept in this desk':CF.url&&CF.key?'synced with your database':'kept on this device')+'</span></summary>'
+    +'<div class="note">Everyone you add is saved here with their DUPR ID, and stays after Start fresh. Type a saved name in Add player to fill in the rest.</div>';
+  R.forEach((x,i)=>{const here=S.players.some(p=>rkey(p.name)===rkey(x.name));
+    h+='<div class="li"><div class="grow"><span class="nm">'+esc(x.name)+'</span> <span class="meta">'+(x.duprId?esc(x.duprId):'no DUPR ID')+'</span></div>'
+      +'<button class="btn sm" data-act="radd" data-i="'+i+'"'+(here?' disabled':'')+'>'+(here?'In session':'Add')+'</button>'
+      +'<button class="btn sm" data-act="rrm" data-i="'+i+'" data-confirm="Tap again to forget">Forget</button></div>'});
+  if(!db)h+='<label for="cfurl">Player database URL (Cloudflare Worker)<input type="url" id="cfurl" data-ch="cfurl" autocomplete="off" placeholder="https://openplay-players.example.workers.dev" value="'+esc(CF.url||'')+'"></label>'
+    +'<label for="cfkey">Desk key<input type="password" id="cfkey" data-ch="cfkey" autocomplete="off" value="'+esc(CF.key||'')+'"></label>'
+    +'<button class="btn" data-act="rsync"'+(CF.url&&CF.key?'':' disabled')+'>Sync now</button>';
+  return h+'</details>';
 }
 function vResults(){
   const rows=ranking(),any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort();
@@ -245,7 +274,7 @@ function vResults(){
     h+='</tbody></table></div><div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
   h+='</div><div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
-    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">Court '+m.court+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
       +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
       +'<button class="btn sm" data-act="delm" data-id="'+m.id+'" data-confirm="Tap again to delete">Delete</button></div>'});
   return h+'</div>';
@@ -256,7 +285,7 @@ function vDupr(){
   if(!S.dupr)h+='<div class="note">DUPR Mode is off, so scores are not being collected. Turn it on in Session settings on the Courts tab.</div>';
   const cnt={};S.players.forEach(p=>{if(p.duprId)cnt[p.duprId]=(cnt[p.duprId]||0)+1});const sh=S.players.filter(p=>p.duprId&&cnt[p.duprId]>1).map(p=>p.name);
   if(sh.length)h+='<div class="banner">These players share a DUPR ID, so their matches would be credited to the wrong account: '+esc(sh.join(', '))+'. Fix the IDs on the Players tab.</div>';
-  if(c.bad.length)h+='<div class="note"><b>Held back</b> (fix on the Players or Results tab):<br>'+c.bad.map(([m,why])=>'Court '+m.court+' match: '+esc(why)).join('<br>')+'</div>';
+  if(c.bad.length)h+='<div class="note"><b>Held back</b> (fix on the Players or Results tab):<br>'+c.bad.map(([m,why])=>mcourt(m)+' match: '+esc(why)).join('<br>')+'</div>';
   h+='<label for="stype">Scoring used<select id="stype" data-ch="stype"><option value="SIDEOUT"'+(S.stype==='SIDEOUT'?' selected':'')+'>Side-out scoring</option><option value="RALLY"'+(S.stype==='RALLY'?' selected':'')+'>Rally scoring</option></select></label>'
     +'<label for="loc">Location (venue name)<input type="text" id="loc" data-ch="loc" maxlength="60" value="'+esc(S.loc||'')+'"></label>'
     +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.nohdr?'':' checked')+'> Include the column header row</label>'
@@ -268,7 +297,7 @@ function vDupr(){
 function vScreen(){
   const w=waiting(),nx=nextMatch(),keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
-  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">Court '+(i+1)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
+  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
   w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
@@ -305,7 +334,7 @@ function nextCall(){
   let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&sigOf(S.courts[q.i])===q.x)break}
   if(!q)return;
   const c=S.courts[q.i],el=document.getElementById('callout');calling=true;
-  el.innerHTML='<div class="cbox"><div class="ctag">New match</div><div class="ccourt">Court '+(q.i+1)+'</div>'+vsBlock(c.a,c.b)+'</div>';el.hidden=false;
+  el.innerHTML='<div class="cbox"><div class="ctag">New match</div><div class="ccourt">'+cname(q.i)+'</div>'+vsBlock(c.a,c.b)+'</div>';el.hidden=false;
   setTimeout(()=>{el.hidden=true;el.innerHTML='';calling=false;nextCall()},6000);
 }
 function render(){
@@ -341,6 +370,7 @@ async function flush(){
   try{dl=await window.claude.use('downloads')}catch(e){}
   try{db=await window.claude.use('db')}catch(e){}
   if(!db)return;
+  try{const rs=await db.doc('roster/main').get();if(rs.exists){const d=rs.data();if(d&&d.list)rMerge(JSON.parse(d.list))}else if(R.length)rStore()}catch(e){}
   try{const snap=await db.doc('sessions/current').get();
     if(snap.exists){const d=snap.data();if(d&&d.state&&!touched&&d.at>(S.at||0)){S=JSON.parse(d.state);render()}}
     setSync(true);if(dirty)flush();
@@ -370,7 +400,10 @@ document.addEventListener('click',e=>{
   else if(a==='clear')S.courts[i]=null;
   else if(a==='win')record(i,el.dataset.s);
   else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
-  else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop()}
+  else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length)}
+  else if(a==='rsync'){rSync(true);return}
+  else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',in:true,q:++S.seq,last:null})}
+  else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
   else if(a==='fresh'){S=blank();tab='players'}
   else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in)p.q=++S.seq}
   else if(a==='rm')S.players=S.players.filter(p=>p.id!==id);
@@ -384,20 +417,26 @@ document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.ch;if(!c)return;
   if(c==='rf'){rf=+el.value;render();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
+  else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format')S.format=el.value;
   else if(c==='dupr')S.dupr=el.checked;
   else if(c==='stype')S.stype=el.value;
   else if(c==='hdr')S.nohdr=!el.checked;
   else if(c==='loc')S.loc=el.value.trim();
-  else if(c==='pskill')P(el.dataset.id).skill=+el.value;
-  else if(c==='pdupr')P(el.dataset.id).duprId=el.value.trim().toUpperCase();
+  else if(c==='cfurl'||c==='cfkey'){CF[c==='cfurl'?'url':'key']=el.value.trim();try{localStorage.setItem(K+'-cf',JSON.stringify(CF))}catch(err){}render();if(CF.url&&CF.key)rSync(true);return}
+  else if(c==='pskill'){P(el.dataset.id).skill=+el.value;rUpsert(P(el.dataset.id))}
+  else if(c==='pdupr'){P(el.dataset.id).duprId=el.value.trim().toUpperCase();rUpsert(P(el.dataset.id))}
   commit();
+});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='pname')return;const x=rFind(e.target.value);if(!x)return;
+  document.getElementById('pdupr').value=x.duprId||'';document.getElementById('pskill').value=String(x.skill||3);
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='addf'){const nm=document.getElementById('pname').value.trim();if(!nm)return toast('Type a name first.');
     if(S.players.some(p=>p.name.toLowerCase()===nm.toLowerCase()))return toast(nm+' is already on the roster.');
-    S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),in:true,q:++S.seq,last:null});commit();document.getElementById('pname').focus();return}
+    S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),in:true,q:++S.seq,last:null});rUpsert(S.players[S.players.length-1]);commit();document.getElementById('pname').focus();return}
   if(e.target.id==='scf'){const a=document.getElementById('sa').value,b=document.getElementById('sb').value,sa=parseInt(a,10),sb=parseInt(b,10),er=document.getElementById('scerr');
     if(a===''||b===''||isNaN(sa)||isNaN(sb)||sa<0||sb<0){er.textContent='Enter both scores.';return}
     if(sa===sb){er.textContent='Scores are tied. A match needs a winner.';return}
@@ -410,6 +449,7 @@ window.addEventListener('storage',e=>{
   try{const n=JSON.parse(e.newValue);if(n&&n.players&&n.at>(S.at||0)){S=n;live=true;render()}}catch(err){}
 });
 render();
+rSync(false);
 </script>
 </body>
 </html>
