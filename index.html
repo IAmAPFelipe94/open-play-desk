@@ -130,6 +130,8 @@ header h1,.card h2,.cn{font-style:italic;text-transform:uppercase}
 .vsx{color:var(--ball);font-style:italic;font-size:20px}
 .next{border-color:var(--ball)}
 select.gsel{flex:0 0 96px;width:96px}
+.ov .pcard{max-width:520px;padding:10px}.pcard img{width:100%;height:auto;border-radius:6px;display:block}
+td .btn.sm{min-height:32px;padding:4px 9px}
 /* venue screen */
 body.screen{padding-bottom:0}
 body.screen header,body.screen nav{display:none}
@@ -286,6 +288,38 @@ function speak(text){
 function showCall(i,c,done){const el=document.getElementById('callout');el.innerHTML=calloutHTML(i,c);el.hidden=false;
   let open=true;const close=()=>{if(!open)return;open=false;el.hidden=true;el.innerHTML='';el.onclick=null;try{if(aud)aud.pause();speechSynthesis.cancel()}catch(e){}done&&done()};
   el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,8000)),speak(sayText(i,c))]).then(close)}
+/* ---------- player cards ---------- */
+function fitText(x,t,max,size,font){let s=size;do{x.font=font.replace('%',s);if(x.measureText(t).width<=max)break;s-=2}while(s>18);return s}
+function spaced(x,t,px,py,sp){try{x.letterSpacing=sp+'px';x.fillText(t,px,py);x.letterSpacing='0px'}catch(e){x.fillText(t,px,py)}}
+async function drawCard(id){
+  const p=P(id);if(!p)return null;const keep=rf;rf=0;const rows=ranking();rf=keep;
+  const r=rows.find(q=>q.p.id===id)||{g:0,w:0,rate:0,pf:0,pa:0,rank:0};
+  try{if(document.fonts)await Promise.all([document.fonts.load('400 100px Anton'),document.fonts.load('700 40px Barlow'),document.fonts.load('600 20px Barlow')])}catch(e){}
+  const c=document.createElement('canvas');c.width=c.height=1080;const x=c.getContext('2d'),SH='Anton,Impact,"Arial Narrow",sans-serif',BD='Barlow,system-ui,sans-serif';
+  x.fillStyle='#08080a';x.fillRect(0,0,1080,1080);
+  let g=x.createRadialGradient(140,300,40,140,300,900);g.addColorStop(0,'rgba(240,33,44,.50)');g.addColorStop(.55,'rgba(240,33,44,.10)');g.addColorStop(1,'rgba(240,33,44,0)');x.fillStyle=g;x.fillRect(0,0,1080,1080);
+  x.fillStyle='rgba(240,33,44,.55)';for(let yy=0;yy<420;yy+=18)for(let xx=620;xx<1080;xx+=18){const k=Math.max(0,1-Math.hypot(1080-xx,yy)/520);if(k>0){x.beginPath();x.arc(xx,yy,5*k,0,7);x.fill()}}
+  try{const im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SIL[p.g==='f'?'f':'m'].replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" '))});
+    x.save();x.globalAlpha=.95;x.shadowColor='#f0212c';x.shadowBlur=40;x.drawImage(im,610,96,400,500);x.restore()}catch(e){}
+  g=x.createLinearGradient(0,380,0,620);g.addColorStop(0,'rgba(8,8,10,0)');g.addColorStop(1,'rgba(8,8,10,1)');x.fillStyle=g;x.fillRect(560,380,520,240);
+  x.fillStyle='#ffe100';x.beginPath();x.arc(110,110,40,0,7);x.fill();x.fillStyle='#111';[[96,96],[124,96],[110,112],[94,126],[126,126]].forEach(([a,b])=>{x.beginPath();x.arc(a,b,6,0,7);x.fill()});
+  x.textBaseline='alphabetic';x.font='italic 400 44px '+SH;x.fillStyle='#f4f4f4';x.fillText('PIKOL',172,126);const pw=x.measureText('PIKOL ').width;x.fillStyle='#f0212c';x.fillText('NATION',172+pw,126);
+  x.fillStyle='#ffe100';x.font='700 26px '+BD;spaced(x,r.rank===1&&r.g?'★  SESSION LEADER':'●  AWARD',70,566,9);
+  x.fillStyle='#fff';const ts=fitText(x,'PLAYER CARD',940,150,'italic 400 %px '+SH);x.font='italic 400 '+ts+'px '+SH;x.fillText('PLAYER CARD',66,728);
+  x.fillStyle='#ffe100';x.shadowColor='#ffe100';x.shadowBlur=18;x.fillRect(70,764,86,6);x.shadowBlur=0;
+  x.fillStyle='#a6a6ae';x.font='600 20px '+BD;spaced(x,'AWARDED TO',70,806,6);
+  x.fillStyle='#fff';const ns=fitText(x,p.name,940,50,'700 %px '+BD);x.font='700 '+ns+'px '+BD;x.fillText(p.name,70,856);
+  const stt=[['GAMES',String(r.g)],['RECORD',r.w+'W–'+(r.g-r.w)+'L'],['WIN RATE',Math.round(r.rate*100)+'%']];if(r.rank)stt.push(['RANK','#'+r.rank+' of '+rows.length]);if(S.log.some(m=>m.sa!=null)&&r.g){const d=r.pf-r.pa;stt.push(['POINTS',(d>0?'+':'')+d])}
+  let sx=70;stt.forEach(([l,v])=>{x.font='600 17px '+BD;x.fillStyle='#a6a6ae';spaced(x,l,sx,898,4);const lw=x.measureText(l).width+l.length*4;x.font='700 32px '+BD;x.fillStyle='#fff';x.fillText(v,sx,940);sx+=Math.max(lw,x.measureText(v).width)+44});
+  x.fillStyle='rgba(255,255,255,.22)';x.fillRect(70,972,940,1);
+  x.fillStyle='#fff';x.font='700 20px '+BD;spaced(x,'PIKOL NATION OPEN PLAY',70,1010,4);
+  x.fillStyle='#a6a6ae';x.font='600 17px '+BD;x.textAlign='right';const ft=(S.name+'  ·  '+today()).toUpperCase();fitText(x,ft,480,17,'600 %px '+BD);x.fillText(ft,1010,1010);x.textAlign='left';
+  return c;
+}
+let cardBlob=null,cardName='';
+async function showCard(id){const c=await drawCard(id);if(!c)return;const p=P(id);cardName='pikol-nation-player-card-'+p.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()+'.png';
+  cardBlob=await new Promise(r=>c.toBlob(r,'image/png'));const url=c.toDataURL('image/png');
+  document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="Player card for '+esc(p.name)+'"><img src="'+url+'" alt="Player card for '+esc(p.name)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
 function vsBlock(a,b){return '<div class="vs"><div class="tm"><b>Team 1</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>Team 2</b>'+b.map(pn).join('')+'</div></div>'}
 
 function vCourts(){
@@ -350,8 +384,8 @@ function vResults(){
   const rows=ranking(),any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort();
   let h='<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="0">All skill levels</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
   if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
-  else{h+='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'</tr></thead><tbody>';
-    rows.forEach(r=>{const d=r.pf-r.pa;h+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'</tr>'});
+  else{h+='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'<th><span aria-hidden="true">Card</span></th></tr></thead><tbody>';
+    rows.forEach(r=>{const d=r.pf-r.pa;h+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'<td><button class="btn sm" data-act="card" data-id="'+r.p.id+'" aria-label="Player card for '+esc(r.p.name)+'">Card</button></td></tr>'});
     h+='</tbody></table></div><div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
   h+='</div><div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
@@ -470,6 +504,10 @@ document.addEventListener('click',e=>{
   if(a==='zm'||a==='zp'){z=Math.round(Math.min(1.5,Math.max(.4,z+(a==='zp'?.1:-.1)))*10)/10;try{localStorage.setItem(K+'-z',z)}catch(err){}applyZ();return}
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
   if(a==='closedlg'){dlg=null;render();return}
+  if(a==='card'){showCard(id);return}
+  if(a==='closecard'){if(e.target.closest('.pcard')&&el.classList.contains('ov'))return;document.getElementById('dlg').innerHTML='';cardBlob=null;return}
+  if(a==='dlcard'){if(!cardBlob)return;try{const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=cardName;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Card downloaded.')}catch(err){toast('Could not download here. Press and hold the image to save it.')}return}
+  if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Pikol Nation player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='score'){dlg={kind:'court',i};render();return}
   if(a==='editm'){dlg={kind:'log',id};render();return}
   if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
