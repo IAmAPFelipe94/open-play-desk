@@ -130,6 +130,8 @@ header h1,.card h2,.cn{font-style:italic;text-transform:uppercase}
 .vsx{color:var(--ball);font-style:italic;font-size:20px}
 .next{border-color:var(--ball)}
 select.gsel{flex:0 0 96px;width:96px}
+.lvh{font-family:var(--display);font-size:18px;text-transform:uppercase;font-style:italic;margin:14px 0 4px;color:var(--ball)}
+body.screen .lvh{font-size:calc(24px*var(--z,1));margin:12px 0 0}
 input.nmi{font-weight:600;font-size:17px;margin-bottom:4px}
 .ov .pcard{max-width:520px;padding:10px}.pcard img{width:100%;height:auto;border-radius:6px;display:block}
 td .btn.sm{min-height:32px;padding:4px 9px}
@@ -173,7 +175,7 @@ function sample(){
   return s;
 }
 function blank(){return {v:1,sample:false,at:0,name:'Open Play '+today(),format:'skill',dupr:true,stype:'SIDEOUT',hdr:false,n:0,seq:0,players:[],courts:[null,null],log:[]}}
-let S=null,tab='courts',rf=0,dlg=null,touched=false,screen=location.hash==='#screen',live=false,unsub=null;
+let S=null,tab='courts',rf=-1,dlg=null,touched=false,screen=location.hash==='#screen',live=false,unsub=null;
 try{const r=localStorage.getItem(K);if(r)S=JSON.parse(r)}catch(e){}
 if(!S||!S.players)S=sample();
 
@@ -258,9 +260,10 @@ function record(i,win,sa,sb){
   W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W';delete p.front}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L';delete p.front}});
   S.courts[i]=null;
 }
+const rankBy=L=>{const keep=rf;rf=L;const r=ranking();rf=keep;return r};
 function ranking(){
   const st=stats();
-  const rows=S.players.filter(p=>st[p.id].g>0&&(!rf||p.skill===rf)).map(p=>({p,...st[p.id]}))
+  const rows=S.players.filter(p=>st[p.id].g>0&&(rf<=0||p.skill===rf)).map(p=>({p,...st[p.id]}))
     .sort((a,b)=>b.w-a.w||b.rate-a.rate||b.sos-a.sos||a.p.name.localeCompare(b.p.name));
   rows.forEach((r,i)=>{const q=rows[i-1];r.rank=(q&&q.w===r.w&&q.rate===r.rate&&q.sos===r.sos)?q.rank:i+1});
   return rows;
@@ -490,12 +493,18 @@ function vPlayers(){
   return h+'</details>';
 }
 function vResults(){
-  const rows=ranking(),any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort();
-  let h='<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="0">All skill levels</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
-  if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
-  else{h+='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'<th><span aria-hidden="true">Card</span></th></tr></thead><tbody>';
-    rows.forEach(r=>{const d=r.pf-r.pa;h+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'<td><button class="btn sm" data-act="card" data-id="'+r.p.id+'" aria-label="Player card for '+esc(r.p.name)+'">Card</button></td></tr>'});
-    h+='</tbody></table></div><div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
+  const any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort();
+  const tbl=rows=>{let t='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'<th><span aria-hidden="true">Card</span></th></tr></thead><tbody>';
+    rows.forEach(r=>{const d=r.pf-r.pa;t+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'<td><button class="btn sm" data-act="card" data-id="'+r.p.id+'" aria-label="Player card for '+esc(r.p.name)+'">Card</button></td></tr>'});
+    return t+'</tbody></table></div>'};
+  let h='<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="-1"'+(rf===-1?' selected':'')+'>Separated by skill level</option><option value="0"'+(rf===0?' selected':'')+'>Everyone together</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
+  if(rf===-1){const gs=[...lv].reverse().map(n=>[n,rankBy(n)]).filter(g=>g[1].length);
+    if(!gs.length)h+='<div class="note">Rankings appear after the first result.</div>';
+    gs.forEach(([n,rows])=>{h+='<h3 class="lvh">'+stars(n)+' '+LV[n][0]+'</h3>'+tbl(rows)});
+    if(gs.length)h+='<div class="note">Each skill level is ranked on its own: by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
+  else{const rows=ranking();
+    if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
+    else h+=tbl(rows)+'<div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
   h+='</div>'+vAwards()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
     h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
@@ -519,7 +528,7 @@ function vDupr(){
   return h;
 }
 function vScreen(){
-  const w=waiting(),un=upNext(),nx=un&&un.t,keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
+  const w=waiting(),un=upNext(),nx=un&&un.t,lvs=[...new Set(S.players.map(p=>p.skill))].sort().reverse().map(n=>[n,rankBy(n)]).filter(g=>g[1].length);
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
   S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next'+(nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
@@ -527,7 +536,7 @@ function vScreen(){
   w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
   if(w.length>12)h+='<div class="note">+'+(w.length-12)+' more waiting</div>';
   h+='</div>';
-  if(rows.length){h+='<div class="card"><h2>Standings</h2>';rows.forEach(r=>{h+='<div class="li"><span class="pos">'+r.rank+'</span><span class="grow nm">'+esc(r.p.name)+'</span><span>'+r.w+'–'+(r.g-r.w)+'</span></div>'});h+='</div>'}
+  if(lvs.length){h+='<div class="card"><h2>Standings</h2>';lvs.forEach(([n,all])=>{h+='<div class="lvh">'+LV[n][0]+'</div>';all.slice(0,lvs.length>2?3:5).forEach(r=>{h+='<div class="li"><span class="pos">'+r.rank+'</span><span class="grow nm">'+esc(r.p.name)+'</span><span>'+r.w+'–'+(r.g-r.w)+'</span></div>'})});h+='</div>'}
   return h+'</div>';
 }
 function watch(){
