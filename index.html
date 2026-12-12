@@ -362,7 +362,8 @@ async function drawAward(a){
   if(x.measureText(a.title).width>940){x.font='italic 400 150px '+SHF;tl=wrap2(x,a.title,940);ts=150;for(;;){x.font='italic 400 '+ts+'px '+SHF;if(tl.every(l=>x.measureText(l).width<=940)||ts<=70)break;ts-=2}}
   const tLast=barY-30,tFirst=tLast-(tl.length-1)*ts*1.04,tagY=tFirst-ts*.92-24;
   await cardFigs(x,a.ids,tagY-34,500);cardChrome(x);
-  x.fillStyle='#ffe100';x.font='700 26px '+BDF;spaced(x,(a.tag||'●')+'  '+(a.tagText||'AWARD'),70,tagY,9);
+  x.fillStyle='#ffe100';x.font='700 26px '+BDF;const tg=(a.tag||'●')+'  '+(a.tagText||'AWARD');spaced(x,tg,70,tagY,9);
+  if(a.also){const ax=70+x.measureText(tg).width+tg.length*9+26;x.fillStyle='#d0d0d6';fitText(x,a.also,1010-ax-a.also.length*2,19,'600 %px '+BDF,10);spaced(x,a.also,ax,tagY-2,2)}
   x.fillStyle='#fff';x.font='italic 400 '+ts+'px '+SHF;tl.forEach((l,k)=>x.fillText(l,66,tFirst+k*ts*1.04));
   x.fillStyle='#ffe100';x.shadowColor='#ffe100';x.shadowBlur=18;x.fillRect(70,barY,86,6);x.shadowBlur=0;
   x.fillStyle='#a6a6ae';x.font='600 20px '+BDF;spaced(x,'AWARDED TO',70,awY,6);
@@ -417,13 +418,17 @@ function awardData(){
 }
 function playerAward(id){const A=awardData(),r=A.rows.find(q=>q.p.id===id)||{g:0,w:0,rate:0,pf:0,pa:0,rank:0};
   const stt=[['GAMES',String(r.g)],['RECORD',r.w+'W–'+(r.g-r.w)+'L'],['WIN RATE',Math.round(r.rate*100)+'%']];if(r.rank)stt.push(['RANK','#'+r.rank+' of '+A.rows.length]);if(A.scored&&r.g){const d=r.pf-r.pa;stt.push(['POINTS',(d>0?'+':'')+d])}
+  const mine=A.list.filter(a=>a.ids.includes(id));
+  if(mine.length){const a=mine[0],also=mine.slice(1).map(x=>x.title),ex=[['HIGHLIGHT',a.hl]];
+    if(a.ids.length===1){if(a.k==='iron')ex.push(['RECORD',r.w+'W–'+(r.g-r.w)+'L']);else ex.push(['GAMES',String(r.g)]);if(r.rank)ex.push(['RANK','#'+r.rank+' of '+A.rows.length])}
+    return {k:'player',title:a.title,ids:a.ids,stats:ex,tag:a.tag||'●',tagText:'AWARD',also:also.length?'ALSO  '+also.join('  ·  '):''}}
   return {k:'player',title:'PLAYER CARD',ids:[id],stats:stt,tag:r.rank===1&&r.g?'★':'●',tagText:r.rank===1&&r.g?'SESSION LEADER':'AWARD'}}
 const slug=t=>t.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase();
 let cardBlob=null,cardName='';
 const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
 async function showImg(c,name,label){if(!c)return;cardName=name;cardBlob=await toBlob(c);
   document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="'+esc(label)+'"><img src="'+c.toDataURL('image/png')+'" alt="'+esc(label)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
-async function showCard(id){if(!P(id))return;showImg(await drawAward(playerAward(id)),'pikol-nation-player-card-'+slug(pname(id))+'.png','Player card for '+pname(id))}
+async function showCard(id){if(!P(id))return;const a=playerAward(id);showImg(await drawAward(a),'pikol-nation-'+slug(a.title)+'-'+slug(pname(id))+'.png',(a.title==='PLAYER CARD'?'Player card':a.title+' card')+' for '+pname(id))}
 async function showAward(k){const A=awardData();if(k==='podium'){if(!A.podium.length)return;return showImg(await drawPodium(A),'pikol-nation-top-'+A.podium.length+'.png','Session podium')}
   const a=A.list.find(q=>q.k===k);if(a)showImg(await drawAward(a),'pikol-nation-'+slug(a.title)+'.png',a.title+' award')}
 async function allAwards(){const A=awardData(),files=[];toast('Making the award cards…');
