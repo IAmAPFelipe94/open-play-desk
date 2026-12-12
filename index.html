@@ -70,6 +70,11 @@ nav button[aria-current=true]{color:var(--accent);border-top-color:var(--accent)
 .ov input{font-size:28px;text-align:center;font-family:var(--display)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:90%;display:none}
 [hidden]{display:none!important}
+.sug{border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:232px;overflow:auto;background:var(--surface)}
+.sug button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:11px 12px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.sug button:first-child{border-top:0}
+.sug button.on,.sug button:hover{background:var(--line)}
+.sug small{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px;white-space:nowrap}
 body.viewing [data-act=editm],body.viewing [data-act=editl],body.viewing [data-act=swapw],body.viewing [data-act=delm]{display:none}
 .viewbar{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .viewbar span{flex:1;min-width:180px}
@@ -610,9 +615,21 @@ function vQueue(){
   if(out.length)h+='<div class="card"><h2>Checked out ('+out.length+')</h2><div class="note">'+out.map(p=>esc(p.name)).join(', ')+'</div></div>';
   return h;
 }
+let sugI=-1;
+function sugList(q){q=rkey(q);const pool=R.map((x,i)=>({x,i,k:rkey(x.name)})).filter(o=>!S.players.some(p=>rkey(p.name)===o.k));
+  if(!q)return pool.slice(0,60);
+  const st=pool.filter(o=>o.k.startsWith(q)),wd=pool.filter(o=>!st.includes(o)&&o.k.split(/\s+/).some(w=>w.startsWith(q))),an=pool.filter(o=>!st.includes(o)&&!wd.includes(o)&&o.k.includes(q));
+  return st.concat(wd,an).slice(0,60)}
+function sugHide(){const el=document.getElementById('sug');if(el){el.hidden=true;el.innerHTML=''}sugI=-1}
+function sugShow(){const el=document.getElementById('sug'),inp=document.getElementById('pname');if(!el||!inp)return;const l=sugList(inp.value);
+  if(!l.length||(l.length===1&&l[0].k===rkey(inp.value)))return sugHide();
+  if(sugI>=l.length)sugI=l.length-1;
+  el.innerHTML=l.map((o,k)=>'<button type="button" role="option" data-act="sug" data-i="'+o.i+'"'+(k===sugI?' class="on"':'')+'><span>'+esc(o.x.name)+'</span><small>'+LV[o.x.skill||3][0]+(o.x.duprId?' · '+esc(o.x.duprId):'')+'</small></button>').join('');el.hidden=false;
+  const on=el.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})}
+function sugPick(i){const x=R[i],inp=document.getElementById('pname');if(!x||!inp)return;inp.value=x.name;document.getElementById('pdupr').value=x.duprId||'';document.getElementById('pskill').value=String(x.skill||3);document.getElementById('pg').value=x.gender==='f'?'f':'m';sugHide();inp.focus()}
 function vPlayers(){
   const st=stats();
-  let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" list="rl" autocomplete="off" maxlength="40"></label><datalist id="rl">'+R.filter(x=>!S.players.some(p=>rkey(p.name)===rkey(x.name))).map(x=>'<option value="'+esc(x.name)+'">').join('')+'</datalist>'
+  let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" autocomplete="off" maxlength="40" role="combobox" aria-controls="sug" aria-autocomplete="list"></label><div id="sug" class="sug" hidden></div>'
     +'<div class="row"><label class="grow" for="pskill">Skill<select id="pskill">'+lvOpts(3)+'</select></label><label class="grow" for="pdupr">DUPR ID (optional)<input type="text" id="pdupr" autocomplete="off" maxlength="12" placeholder="e.g. 4XK7PQ"></label><label for="pg" style="flex:0 0 110px">Callout figure<select id="pg"><option value="m">Male</option><option value="f">Female</option></select></label></div>'
     +'<button class="btn pri" type="submit">Add to back of queue</button></form>';
   h+='<div class="card"><h2>Roster ('+S.players.length+')</h2>'+(S.players.length?'':'<div class="note">No players yet. Add the first one above.</div>');
@@ -765,6 +782,7 @@ async function flush(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
+  if(!e.target.closest('#addf'))sugHide();
   const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
   const a=el.dataset.act,i=+el.dataset.i,id=el.dataset.id;
   if(LIVE&&!['tab','card','award','allawards','closecard','dlcard','sharecard','copy','dl','hback','closedlg'].includes(a)){toast('Saved sessions are read-only. Go back to the current session to make changes.');return}
@@ -776,6 +794,7 @@ document.addEventListener('click',e=>{
   if(a==='desk'){setScreen(false);return}
   if(a==='zm'||a==='zp'){z=Math.round(Math.min(1.5,Math.max(.4,z+(a==='zp'?.1:-.1)))*10)/10;try{localStorage.setItem(K+'-z',z)}catch(err){}applyZ();return}
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
+  if(a==='sug'){sugPick(+el.dataset.i);return}
   if(a==='closedlg'){dlg=null;render();return}
   if(a==='hback'){hBack();return}
   if(a==='hview'){hView(id);return}
@@ -855,8 +874,16 @@ document.addEventListener('change',e=>{
   commit();
 });
 document.addEventListener('input',e=>{
-  if(e.target.id!=='pname')return;const x=rFind(e.target.value);if(!x)return;
+  if(e.target.id!=='pname')return;sugI=-1;sugShow();const x=rFind(e.target.value);if(!x)return;
   document.getElementById('pdupr').value=x.duprId||'';document.getElementById('pskill').value=String(x.skill||3);document.getElementById('pg').value=x.gender==='f'?'f':'m';
+});
+document.addEventListener('focusin',e=>{if(e.target.id==='pname')sugShow()});
+document.addEventListener('keydown',e=>{
+  if(e.target.id!=='pname')return;const el=document.getElementById('sug');if(!el||el.hidden)return;const n=el.children.length;
+  if(e.key==='ArrowDown'){e.preventDefault();sugI=Math.min(sugI+1,n-1);sugShow()}
+  else if(e.key==='ArrowUp'){e.preventDefault();sugI=Math.max(sugI-1,0);sugShow()}
+  else if(e.key==='Enter'&&sugI>=0){e.preventDefault();sugPick(+el.children[sugI].dataset.i)}
+  else if(e.key==='Escape')sugHide();
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();if(LIVE)return;
