@@ -70,6 +70,8 @@ nav button[aria-current=true]{color:var(--accent);border-top-color:var(--accent)
 .ov input{font-size:28px;text-align:center;font-family:var(--display)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:90%;display:none}
 [hidden]{display:none!important}
+.hact{display:flex;gap:8px;align-items:center;flex-shrink:0}
+body.screen #hsync{display:none}
 .sug{border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:232px;overflow:auto;background:var(--surface)}
 .sug button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:11px 12px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
 .sug button:first-child{border-top:0}
@@ -161,7 +163,7 @@ body.screen .pos{font-size:calc(clamp(22px,2.8vw,36px)*var(--z,1));width:1.6em}
 <body>
 <header>
   <div><div class="brand">Pikol <b>Nation</b><i></i></div><h1 id="hname">Open Play Desk</h1><div class="sub" id="hsub"></div></div>
-  <span class="pill ok" id="sync">Saved on this device</span>
+  <div class="hact"><span class="pill ok" id="sync">Saved on this device</span><button class="btn sm" id="hsync" data-act="rsync" aria-label="Sync saved players and past sessions with your database">Sync</button></div>
 </header>
 <main id="view"></main>
 <nav><div id="tabs"></div></nav>
@@ -667,7 +669,7 @@ function vPlayers(){
       +'<button class="btn sm" data-act="rrm" data-i="'+i+'" data-confirm="Tap again to forget">Forget</button></div>'});
   if(!db)h+='<label for="cfurl">Player database URL (Cloudflare Worker)<input type="url" id="cfurl" data-ch="cfurl" autocomplete="off" placeholder="https://openplay-players.example.workers.dev" value="'+esc(CF.url||'')+'"></label>'
     +'<label for="cfkey">Desk key<input type="password" id="cfkey" data-ch="cfkey" autocomplete="off" value="'+esc(CF.key||'')+'"></label>'
-    +'<button class="btn" data-act="rsync"'+(CF.url&&CF.key?'':' disabled')+'>Sync now</button>';
+    +'<div class="note">'+(CF.url&&CF.key?'Tap Sync at the top of the page to sync now.':'Add the desk key, then use Sync at the top of the page.')+'</div>';
   return h+'</details>';
 }
 function vResults(){
@@ -785,6 +787,7 @@ async function flush(){
   try{dl=await window.claude.use('downloads')}catch(e){}
   try{db=await window.claude.use('db')}catch(e){}
   if(!db)return;
+  {const hb=document.getElementById('hsync');if(hb)hb.hidden=true}
   try{const rs=await db.doc('roster/main').get();if(rs.exists){const d=rs.data();if(d&&d.list)rMerge(JSON.parse(d.list))}else if(R.length)rStore()}catch(e){}
   try{const ix=await db.doc('sessions/index').get(),have=new Set();
     if(ix.exists){const d=ix.data();JSON.parse((d&&d.list)||'[]').forEach(r=>{if(!r||!r.id)return;have.add(r.id);if(!H.some(h=>h.id===r.id))H.push(r)});hSort();hStore()}
@@ -802,7 +805,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#addf'))sugHide();
   const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
   const a=el.dataset.act,i=+el.dataset.i,id=el.dataset.id;
-  if(LIVE&&!['tab','card','award','allawards','closecard','dlcard','sharecard','copy','dl','hback','closedlg'].includes(a)){toast('Saved sessions are read-only. Go back to the current session to make changes.');return}
+  if(LIVE&&!['tab','card','award','allawards','closecard','dlcard','sharecard','copy','dl','hback','closedlg','rsync'].includes(a)){toast('Saved sessions are read-only. Go back to the current session to make changes.');return}
   if(el.dataset.confirm&&!el.classList.contains('armed')){el.classList.add('armed');el.dataset.old=el.textContent;el.textContent=el.dataset.confirm;setTimeout(()=>{if(el.isConnected){el.classList.remove('armed');el.textContent=el.dataset.old}},3000);return}
   if(a==='tab'){tab=el.dataset.t;render();window.scrollTo(0,0);return}
   if(a==='screen'){setScreen(true);return}
@@ -842,7 +845,7 @@ document.addEventListener('click',e=>{
   else if(a==='win')record(i,el.dataset.s);
   else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
   else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length);if(S.cskill)S.cskill.length=Math.min(S.cskill.length,S.courts.length)}
-  else if(a==='rsync'){rSync(true);return}
+  else if(a==='rsync'){if(!CF.url||!CF.key){tab='players';render();toast('Add your desk key under Saved players on the Players tab first.');return}rSync(true);hSync();return}
   else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null});S.players[S.players.length-1].ci=S.seq;credit(S.players[S.players.length-1])}
   else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
   else if(a==='wrap'){if(!wrapUp())return}
