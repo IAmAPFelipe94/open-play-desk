@@ -208,19 +208,30 @@ function stats(){
   return m;
 }
 function partnered(a,b){let n=0;for(const x of S.log){if((x.a.includes(a)&&x.a.includes(b))||(x.b.includes(a)&&x.b.includes(b)))n++}return n}
+const lk=id=>{const p=P(id),q=p&&p.lock?P(p.lock):null;return q&&q.lock===id?q.id:null};
+function setLock(id,to){const p=P(id);if(!p)return;const old=lk(id);if(old)delete P(old).lock;delete p.lock;
+  if(to&&P(to)&&to!==id){const o=lk(to);if(o)delete P(o).lock;p.lock=to;P(to).lock=id}}
 function pick(w){
+  w=w.filter(p=>{const l=lk(p.id);return !l||!P(l).in||w.some(x=>x.id===l)});
   if(w.length<4)return null;
-  if(S.format==='balanced')return w.slice(0,4);
-  for(const a of w){const rest=w.filter(p=>p!==a);let c;
-    if(S.format==='skill'){c=rest.filter(p=>p.skill===a.skill).concat(rest.filter(p=>Math.abs(p.skill-a.skill)===1));if(c.length>=3)return [a,...c.slice(0,3)]}
-    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);c=same.concat(rest.filter(p=>!same.includes(p)));return [a,...c.slice(0,3)]}
+  const mate=p=>{const l=lk(p.id);return l?w.find(x=>x.id===l)||null:null};
+  for(const a of w){const g=[a],pa=mate(a);if(pa)g.push(pa);
+    const rest=w.filter(p=>!g.includes(p));let c;
+    if(S.format==='balanced')c=rest;
+    else if(S.format==='skill')c=rest.filter(p=>p.skill===a.skill).concat(rest.filter(p=>Math.abs(p.skill-a.skill)===1));
+    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);c=same.concat(rest.filter(p=>!same.includes(p)))}
+    for(const p of c){if(g.length>=4)break;if(g.includes(p))continue;const q=mate(p);
+      if(!q)g.push(p);else if(g.length<=2&&!g.includes(q))g.push(p,q)}
+    if(g.length===4)return g;
   }
   return null;
 }
 function teams(f){
-  let best=null;
-  [[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].forEach(([x,y])=>{
-    const a=x.map(i=>f[i]),b=y.map(i=>f[i]);
+  let best=null;const ids=f.map(p=>p.id);
+  const ok=(a,b)=>ids.every(id=>{const l=lk(id);return !l||!ids.includes(l)||(a.includes(id)===a.includes(l))});
+  const sp=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].map(([x,y])=>[x.map(i=>f[i]),y.map(i=>f[i])]);
+  const val=sp.filter(([a,b])=>ok(a.map(p=>p.id),b.map(p=>p.id)));
+  (val.length?val:sp).forEach(([a,b])=>{
     const cost=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill)*10+partnered(a[0].id,a[1].id)+partnered(b[0].id,b[1].id);
     if(!best||cost<best.cost)best={cost,a:a.map(p=>p.id),b:b.map(p=>p.id)}});
   return best;
@@ -419,10 +430,10 @@ function vCourts(){
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
   const w=waiting(),nx=nextMatch(),open=S.courts.some(c=>!c);
   h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
-    +'<button class="btn pri" data-act="fillall"'+(nx&&open?'':' disabled')+'>Fill open courts</button></div>';
+    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(nx&&open?'':' disabled')+'>Fill open courts</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   S.courts.forEach((c,i)=>{
     if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span><span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nx?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -430,7 +441,7 @@ function vCourts(){
 function vQueue(){
   const st=stats(),w=waiting();
   let h='<div class="card"><h2>Waiting ('+w.length+')</h2>'+(w.length?'':'<div class="note">Nobody is waiting.</div>');
-  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
+  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+(lk(p.id)?', locked with '+esc(P(lk(p.id)).name):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
   h+='</div>';
   const on=S.players.filter(p=>onCourt(p.id)),out=S.players.filter(p=>!p.in);
   h+='<div class="card"><h2>On court ('+on.length+')</h2><div class="note">'+(on.map(p=>esc(p.name)).join(', ')||'No matches in play.')+'</div></div>';
@@ -444,10 +455,11 @@ function vPlayers(){
     +'<button class="btn pri" type="submit">Add to back of queue</button></form>';
   h+='<div class="card"><h2>Roster ('+S.players.length+')</h2>'+(S.players.length?'':'<div class="note">No players yet. Add the first one above.</div>');
   S.players.forEach(p=>{const busy=onCourt(p.id),g=st[p.id].g;
-    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><span class="nm">'+esc(p.name)+'</span> <span class="meta">'+(busy?'on court':p.in?'checked in':'checked out')+'</span></div>'
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><span class="nm">'+esc(p.name)+'</span> <span class="meta">'+(busy?'on court':p.in?'checked in':'checked out')+(lk(p.id)?' · locked with '+esc(P(lk(p.id)).name):'')+'</span></div>'
       +'<select class="grow" aria-label="Skill for '+esc(p.name)+'" id="sk-'+p.id+'" data-ch="pskill" data-id="'+p.id+'" style="flex-basis:150px">'+lvOpts(p.skill)+'</select>'
       +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(p.name)+'" id="du-'+p.id+'" data-ch="pdupr" data-id="'+p.id+'" value="'+esc(p.duprId)+'" placeholder="DUPR ID" maxlength="12" style="flex-basis:110px">'
       +'<select class="gsel" aria-label="Callout figure for '+esc(p.name)+'" id="pg-'+p.id+'" data-ch="pg" data-id="'+p.id+'"><option value="m">Male</option><option value="f"'+(p.g==='f'?' selected':'')+'>Female</option></select>'
+      +'<select class="grow" aria-label="Locked partner for '+esc(p.name)+'" id="lk-'+p.id+'" data-ch="plock" data-id="'+p.id+'" style="flex-basis:150px"><option value="">No locked partner</option>'+S.players.filter(q=>q.id!==p.id).map(q=>'<option value="'+q.id+'"'+(lk(p.id)===q.id?' selected':'')+'>Partner: '+esc(q.name)+(lk(q.id)&&lk(q.id)!==p.id?' (now with '+esc(P(lk(q.id)).name)+')':'')+'</option>').join('')+'</select>'
       +'<button class="btn sm" data-act="toggle" data-id="'+p.id+'"'+(busy?' disabled':'')+'>'+(p.in?'Check out':'Check in')+'</button>'
       +(g||busy?'':'<button class="btn sm" data-act="rm" data-id="'+p.id+'" data-confirm="Tap again to remove">Remove</button>')+'</div>'});
   h+='</div><details class="card"><summary><b>Saved players ('+R.length+')</b> <span class="note">'+(db?'kept in this desk':CF.url&&CF.key?'synced with your database':'kept on this device')+'</span></summary>'
@@ -471,7 +483,7 @@ function vResults(){
   h+='</div>'+vAwards()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
     h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
-      +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
+      +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+'<button class="btn sm" data-act="editl" data-id="'+m.id+'">Edit players</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
       +'<button class="btn sm" data-act="delm" data-id="'+m.id+'" data-confirm="Tap again to delete">Delete</button></div>'});
   return h+'</div>';
 }
@@ -541,7 +553,10 @@ function render(){
   document.getElementById('view').innerHTML=({courts:vCourts,queue:vQueue,players:vPlayers,results:vResults,dupr:vDupr})[tab]();
   if(open&&document.querySelector('details'))document.querySelector('details').open=true;
   let d='';
-  if(dlg){const m=dlg.kind==='court'?S.courts[dlg.i]:S.log.find(x=>x.id===dlg.id);
+  if(dlg&&dlg.kind==='edit'){const cur=dlg.a.concat(dlg.b),pool=dlg.src==='log'?S.players.map(p=>p.id):cur.concat(waiting().map(p=>p.id).filter(id=>!cur.includes(id)));
+    const sel=k=>'<select id="es'+k+'" data-ch="eslot" data-k="'+k+'" aria-label="'+(k<2?'Team 1':'Team 2')+' player '+(k%2+1)+'">'+pool.map(id=>{const p=P(id);return p?'<option value="'+id+'"'+(id===cur[k]?' selected':'')+'>'+esc(p.name)+' ('+LV[p.skill][0]+')'+(cur.includes(id)&&id!==cur[k]?' · swap':'')+'</option>':''}).join('')+(P(cur[k])?'':'<option value="'+cur[k]+'" selected>Removed player</option>')+'</select>';
+    d='<div class="ov"><div class="card" role="dialog" aria-label="Edit match players"><h2>'+(dlg.src==='next'?'Pick the next match':dlg.src==='log'?'Edit match players':'Edit '+cname(dlg.i))+'</h2><div class="note">'+(dlg.src==='log'?'Change who played. The score and winner stay as recorded.':'Pick from the players in this match or anyone waiting. Choosing someone already in the match swaps the two.')+'</div><label for="es0">Team 1</label>'+sel(0)+sel(1)+'<label for="es2">Team 2</label>'+sel(2)+sel(3)+'<div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="button" class="btn pri grow" data-act="esave">'+(dlg.src==='next'?'Send to court':'Save match')+'</button></div></div></div>'}
+  else if(dlg){const m=dlg.kind==='court'?S.courts[dlg.i]:S.log.find(x=>x.id===dlg.id);
     if(m){const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
       d='<div class="ov"><form class="card" id="scf"><h2>Final score</h2><div class="row"><label class="grow" for="sa">'+nm(m.a)+'<input type="number" id="sa" inputmode="numeric" min="0" max="99" value="'+(m.sa!=null?m.sa:'')+'"></label><label class="grow" for="sb">'+nm(m.b)+'<input type="number" id="sb" inputmode="numeric" min="0" max="99" value="'+(m.sb!=null?m.sb:'')+'"></label></div><div class="note" id="scerr"></div><div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="submit" class="btn pri grow">Save result</button></div></form></div>'}
     else dlg=null}
@@ -593,6 +608,14 @@ document.addEventListener('click',e=>{
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Pikol Nation player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='score'){dlg={kind:'court',i};render();return}
   if(a==='editm'){dlg={kind:'log',id};render();return}
+  if(a==='editc'){const c=S.courts[i];if(!c)return;dlg={kind:'edit',src:'court',i,a:[...c.a],b:[...c.b]};render();return}
+  if(a==='editl'){const m=S.log.find(x=>x.id===id);if(!m)return;dlg={kind:'edit',src:'log',id,a:[...m.a],b:[...m.b]};render();return}
+  if(a==='editn'){const t=nextMatch(),w4=waiting().slice(0,4).map(p=>p.id);if(!t&&w4.length<4)return toast('Four waiting players are needed.');dlg={kind:'edit',src:'next',a:t?[...t.a]:w4.slice(0,2),b:t?[...t.b]:w4.slice(2)};render();return}
+  if(a==='esave'){if(!dlg||dlg.kind!=='edit')return;const d=dlg;
+    if(d.src==='court'){if(!S.courts[d.i]){dlg=null;render();return}S.courts[d.i]={a:d.a,b:d.b}}
+    else if(d.src==='log'){const m=S.log.find(x=>x.id===d.id);if(m){m.a=d.a;m.b=d.b}}
+    else{const k=S.courts.findIndex(c=>!c);if(k<0)return toast('No court is open.');if(d.a.concat(d.b).some(x=>onCourt(x)||!P(x)||!P(x).in))return toast('One of these players is no longer waiting. Pick again.');S.courts[k]={a:d.a,b:d.b}}
+    dlg=null;commit();return}
   if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
   if(a==='dl'){const fn='dupr-'+S.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+today()+'.csv';
     if(!dl){try{const u=URL.createObjectURL(new Blob([csvData().text],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('CSV downloaded.')}catch(err){toast('Could not download. Use Copy CSV.')}return}
@@ -618,6 +641,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.ch;if(!c)return;
   if(c==='rf'){rf=+el.value;render();return}
+  if(c==='eslot'){if(!dlg||dlg.kind!=='edit')return;const cur=dlg.a.concat(dlg.b),k=+el.dataset.k,j=cur.indexOf(el.value);if(j>=0&&j!==k)cur[j]=cur[k];cur[k]=el.value;dlg.a=cur.slice(0,2);dlg.b=cur.slice(2);render();return}
+  if(c==='plock'){setLock(el.dataset.id,el.value||null);commit();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
   else if(c==='voice')S.voice=el.value;
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
