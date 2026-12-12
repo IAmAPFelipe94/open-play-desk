@@ -165,9 +165,15 @@ body.screen .pos{font-size:calc(clamp(22px,2.8vw,36px)*var(--z,1));width:1.6em}
 <div id="toast" role="status"></div>
 <script>
 const LV=[null,['Beginner','2.0'],['Adv. Beginner','2.5'],['Intermediate','3.0'],['Adv. Intermediate','3.5'],['Advanced','4.0'],['Expert','4.5+']];
-const FM={skill:['Skill Separated','Keeps players within one skill level of each other, even if a court has to wait.'],
-  balanced:['Balanced','Next four in the queue, split into the fairest teams with the fewest repeat partners.'],
-  wl:['Winners / Losers','Winners play winners and losers play losers where the queue allows.']};
+const FM={balanced:['Balanced','Next four in the queue, split into the fairest teams with the fewest repeat partners.'],
+  social:['Social Mix','Rotates partners before repeating, then spreads opponents as evenly as it can. Skill levels are not used.'],
+  skill:['Skill Separated','Keeps players within one skill level of each other, even if a court has to wait.'],
+  wl:['Winners / Losers','Winners play winners and losers play losers where the queue allows.'],
+  courts:['Skill Courts','Each skill group gets its own courts and its own queue. Courts are split by the skill levels checked in, and you can change any court below.'],
+  mixed:['Mixed Doubles','Every team has one male and one female player. A court waits until two of each are waiting.'],
+  king:['King/Queen of the Court','Winners move up a court and losers move down. Court 1 is the top court. New players start on the last court.'],
+  club:['Club Wars','Two groups compete. Every match is two players from one group against two from the other.'],
+  rr:['Round Robin','Plays in rounds. Each round fills every court at once and gives everyone new partners and opponents. Locked partners stay together.']};
 const K='openplay-desk-v1', TABS=[['courts','Courts'],['queue','Queue'],['players','Players'],['results','Results'],['dupr','DUPR']];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -228,7 +234,7 @@ function wrapUp(){
   const id=S.hid||('s'+Date.now().toString(36));delete st.hid;
   const h={id,name:S.name,date:st.log[st.log.length-1].d||today(),at:Date.now(),n:st.log.length,pc:played.size,state:st};
   H=H.filter(x=>x.id!==id);H.push(h);hSort();hStore();hPush(h);
-  const n=blank();['format','dupr','stype','nohdr','loc','bal','arr','voice','cdur','cnames','cskill'].forEach(k=>{if(st[k]!==undefined)n[k]=JSON.parse(JSON.stringify(st[k]))});n.courts=st.courts.map(()=>null);
+  const n=blank();['format','dupr','stype','nohdr','loc','bal','arr','voice','cdur','cnames','cskill','cauto','tn'].forEach(k=>{if(st[k]!==undefined)n[k]=JSON.parse(JSON.stringify(st[k]))});n.courts=st.courts.map(()=>null);
   S=n;prevSig=null;tab='results';dlg={kind:'saved',id};return true}
 async function hView(id){const h=H.find(x=>x.id===id);if(!h)return;const st=await hState(h);if(!st)return;
   if(!LIVE)LIVE=S;S=st;prevSig=null;dlg=null;tab='results';rf=-1;render();window.scrollTo(0,0)}
@@ -282,49 +288,100 @@ function setLock(id,to){const p=P(id);if(!p)return;const old=lk(id);if(old)delet
 const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
 function pairMaps(){const pt={},tg={};for(const x of S.log){const all=x.a.concat(x.b);for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const k=pk(all[i],all[j]);tg[k]=(tg[k]||0)+1}
     ;[x.a,x.b].forEach(t=>{if(t.length===2){const k=pk(t[0],t[1]);pt[k]=(pt[k]||0)+1}})}return {pt,tg,m:gmap()}}
+const gen=p=>p&&p.g==='f'?'f':'m',grp=p=>p&&p.team==='b'?'b':'a',gname=k=>(S.tn&&S.tn[k==='b'?1:0])||(k==='b'?'Blue':'Red');
+const elk=id=>{const l=lk(id);if(!l)return null;const p=P(id),q=P(l);if(S.format==='mixed'&&gen(p)===gen(q))return null;if(S.format==='club'&&grp(p)!==grp(q))return null;return l};
+const opposed=(x,y)=>S.log.reduce((n,m)=>n+((m.a.includes(x)&&m.b.includes(y))||(m.a.includes(y)&&m.b.includes(x))?1:0),0);
+function clubAssign(){let a=S.players.filter(p=>p.team==='a').length,b=S.players.filter(p=>p.team==='b').length;
+  S.players.forEach(p=>{if(p.team==='a'||p.team==='b')return;const l=lk(p.id),q=l&&P(l);p.team=q&&(q.team==='a'||q.team==='b')?q.team:a<=b?'a':'b';if(p.team==='a')a++;else b++})}
+function clubSplit(){const done=new Set();let sa=0,sb=0,na=0,nb=0;
+  [...S.players].sort((x,y)=>y.skill-x.skill||x.name.localeCompare(y.name)).forEach(p=>{if(done.has(p.id))return;const l=lk(p.id),q=l&&P(l),u=q?[p,q]:[p],sum=u.reduce((t,x)=>t+x.skill,0),t=(na<nb||(na===nb&&sa<=sb))?'a':'b';
+    u.forEach(x=>{x.team=t;done.add(x.id)});if(t==='a'){na+=u.length;sa+=sum}else{nb+=u.length;sb+=sum}})}
+function splitCourts(){const inn=S.players.filter(p=>p.in),src=inn.length?inn:S.players,cnt={};src.forEach(p=>{cnt[p.skill]=(cnt[p.skill]||0)+1});
+  const lv=Object.keys(cnt).map(Number).sort((x,y)=>cnt[y]-cnt[x]||y-x),n=S.courts.length;if(!lv.length)return false;
+  const use=lv.slice(0,n),al={};use.forEach(l=>{al[l]=1});let left=n-use.length;
+  while(left>0){let b=use[0];use.forEach(l=>{if(cnt[l]/al[l]>cnt[b]/al[b])b=l});al[b]++;left--}
+  const out=[];use.sort((x,y)=>y-x).forEach(l=>{for(let k=0;k<al[l];k++)out.push(l)});S.cskill=out;S.cauto=1;return true}
+/* round robin: one draw per round, the same on every device for the same state */
+let rrC={key:'',plan:[]};
+const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
+function rng(seed){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}}
+function rrPlan(){
+  if(S.courts.some(c=>c))return [];
+  const w=waiting(),sel=[];let k=Math.min(S.courts.length,Math.floor(w.length/4));if(!k)return [];
+  const key=S.log.length+'|'+S.courts.length+'|'+w.map(p=>p.id+':'+(lk(p.id)||'')).join(',');if(rrC.key===key)return rrC.plan;
+  for(const p of w){if(sel.length>=4*k)break;if(sel.includes(p))continue;const l=lk(p.id),q=l?w.find(x=>x.id===l):null;
+    if(q){if(sel.length<=4*k-2)sel.push(p,q)}else if(!l||!P(l).in)sel.push(p)}
+  k=Math.floor(sel.length/4);sel.length=4*k;if(!k){rrC={key,plan:[]};return []}
+  const pm=pairMaps(),pt=pm.pt,tg=pm.tg,ids=sel.map(p=>p.id),sk={};sel.forEach(p=>{sk[p.id]=p.skill});
+  const SP=[[0,1,2,3],[0,2,1,3],[0,3,1,2]];
+  const mc=m=>{let best=null;for(const sp of SP){const a=[m[sp[0]],m[sp[1]]],b=[m[sp[2]],m[sp[3]]];let c=0;
+      for(const id of m){const l=lk(id);if(l&&ids.includes(l)&&(!m.includes(l)||a.includes(id)!==a.includes(l)))c+=5000}
+      const pa=pt[pk(a[0],a[1])]||0,pb=pt[pk(b[0],b[1])]||0;c+=100*(pa*pa+pb*pb);
+      a.forEach(x=>b.forEach(y=>{const t=tg[pk(x,y)]||0;c+=10*t*t}));c+=Math.abs(sk[a[0]]+sk[a[1]]-sk[b[0]]-sk[b[1]]);
+      if(!best||c<best.c)best={c,a,b}}return best};
+  const tot=arr=>{let c=0;for(let j=0;j<k;j++)c+=mc(arr.slice(4*j,4*j+4)).c;return c};
+  const rnd=rng(hash(key));let bestArr=ids.slice(),bestC=tot(bestArr);
+  for(let r=0;r<4&&k>1;r++){const arr=ids.slice();if(r)for(let i=arr.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
+    let c=tot(arr);for(let it=0;it<900;it++){const i=Math.floor(rnd()*arr.length),j=Math.floor(rnd()*arr.length);if(i>>2===j>>2)continue;[arr[i],arr[j]]=[arr[j],arr[i]];const n=tot(arr);if(n<=c)c=n;else [arr[i],arr[j]]=[arr[j],arr[i]]}
+    if(c<bestC){bestC=c;bestArr=arr}}
+  const plan=[];for(let j=0;j<k;j++){const m=mc(bestArr.slice(4*j,4*j+4));plan.push({a:m.a,b:m.b})}
+  rrC={key,plan};return plan}
+function rrProg(){const inn=S.players.filter(p=>p.in),pt=pairMaps().pt;let d=0,t=0;for(let i=0;i<inn.length;i++)for(let j=i+1;j<inn.length;j++){t++;if(pt[pk(inn[i].id,inn[j].id)])d++}return [d,t]}
 function pick(w){
-  w=w.filter(p=>{const l=lk(p.id);return !l||!P(l).in||w.some(x=>x.id===l)});
+  w=w.filter(p=>{const l=elk(p.id);return !l||!P(l).in||w.some(x=>x.id===l)});
   if(w.length<4)return null;
-  const mate=p=>{const l=lk(p.id);return l?w.find(x=>x.id===l)||null:null};
-  const mix=balOn()&&S.mixp!==false?pairMaps():null;
-  for(const a of w){const g=[a],pa=mate(a);if(pa)g.push(pa);
+  const F=S.format,mate=p=>{const l=elk(p.id);return l?w.find(x=>x.id===l)||null:null};
+  const key=F==='mixed'?gen:F==='club'?grp:null,can=(g,add)=>!key||add.every((p,i)=>g.concat(add.slice(0,i)).filter(x=>key(x)===key(p)).length<2);
+  const mix=(F==='social'||(balOn()&&S.mixp!==false))&&F!=='king'?pairMaps():null;
+  for(const a of w){const g=[a],pa=mate(a);if(pa){if(!can(g,[pa]))continue;g.push(pa)}
     const rest=w.filter(p=>!g.includes(p));let pools;
-    if(S.format==='balanced')pools=[rest];
-    else if(S.format==='skill')pools=[rest.filter(p=>p.skill===a.skill),rest.filter(p=>Math.abs(p.skill-a.skill)===1)];
-    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);pools=[same,rest.filter(p=>!same.includes(p))]}
-    if(mix){const sc=p=>g.reduce((t,x)=>t+3*(mix.pt[pk(p.id,x.id)]||0)+(mix.tg[pk(p.id,x.id)]||0),0);
-      pools=pools.map(pl=>pl.map((p,i)=>({p,i,e:effG(p,mix.m),s:sc(p)})).sort((x,y)=>x.e-y.e||x.s-y.s||x.i-y.i).map(x=>x.p))}
+    if(F==='skill'||F==='courts')pools=[rest.filter(p=>p.skill===a.skill),rest.filter(p=>Math.abs(p.skill-a.skill)===1)];
+    else if(F==='wl'){const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);pools=[same,rest.filter(p=>!same.includes(p))]}
+    else pools=[rest];
+    if(mix){const pw=(p,x)=>!key?3:F==='club'?(key(p)===key(x)?4:0):(key(p)!==key(x)?4:0),sc=p=>g.reduce((t,x)=>t+pw(p,x)*(mix.pt[pk(p.id,x.id)]||0)+(mix.tg[pk(p.id,x.id)]||0),0);
+      pools=pools.map(pl=>pl.map((p,i)=>({p,i,e:balOn()?effG(p,mix.m):0,s:sc(p)})).sort((x,y)=>x.e-y.e||x.s-y.s||x.i-y.i).map(x=>x.p))}
     const c=[].concat(...pools);
     for(const p of c){if(g.length>=4)break;if(g.includes(p))continue;const q=mate(p);
-      if(!q)g.push(p);else if(g.length<=2&&!g.includes(q))g.push(p,q)}
+      if(!q){if(can(g,[p]))g.push(p)}else if(g.length<=2&&!g.includes(q)&&can(g,[p,q]))g.push(p,q)}
     if(g.length===4)return g;
   }
   return null;
 }
 function teams(f){
-  let best=null;const ids=f.map(p=>p.id);
-  const ok=(a,b)=>ids.every(id=>{const l=lk(id);return !l||!ids.includes(l)||(a.includes(id)===a.includes(l))});
+  let best=null;const ids=f.map(p=>p.id),F=S.format;
+  const ok=(a,b)=>ids.every(id=>{const l=elk(id);return !l||!ids.includes(l)||(a.includes(id)===a.includes(l))});
+  const fit=(a,b)=>F==='mixed'?gen(a[0])!==gen(a[1])&&gen(b[0])!==gen(b[1]):F==='club'?grp(a[0])===grp(a[1])&&grp(b[0])===grp(b[1])&&grp(a[0])!==grp(b[0]):true;
   const sp=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].map(([x,y])=>[x.map(i=>f[i]),y.map(i=>f[i])]);
-  const val=sp.filter(([a,b])=>ok(a.map(p=>p.id),b.map(p=>p.id)));
-  (val.length?val:sp).forEach(([a,b])=>{
-    const pa=partnered(a[0].id,a[1].id),pb=partnered(b[0].id,b[1].id),cost=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill)*10+pa*pa+pb*pb;
+  const okk=([a,b])=>ok(a.map(p=>p.id),b.map(p=>p.id)),fitt=([a,b])=>fit(a,b);
+  let val=sp.filter(t=>okk(t)&&fitt(t));if(!val.length)val=sp.filter(fitt);if(!val.length)val=sp.filter(okk);if(!val.length)val=sp;
+  val.forEach(([a,b])=>{
+    const pa=partnered(a[0].id,a[1].id),pb=partnered(b[0].id,b[1].id),sd=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill);let cost;
+    if(F==='social'){let o=0;a.forEach(x=>b.forEach(y=>{o+=opposed(x.id,y.id)}));cost=(pa*pa+pb*pb)*100+o}
+    else if(F==='king')cost=(pa*pa+pb*pb)*100+sd;
+    else cost=sd*10+pa*pa+pb*pb;
     if(!best||cost<best.cost)best={cost,a:a.map(p=>p.id),b:b.map(p=>p.id)}});
+  if(best&&F==='club'&&grp(P(best.a[0]))==='b'&&grp(P(best.b[0]))==='a')best={cost:best.cost,a:best.b,b:best.a};
   return best;
 }
 const cskill=i=>(S.cskill&&S.cskill[i])||0;
-function nextMatch(i){let w=waiting();const L=i==null?0:cskill(i);
+function nextMatch(i){let w=waiting();const F=S.format;
+  if(F==='rr'){const pl=rrPlan();return pl[i==null?0:i]||null}
+  if(F==='king'&&i!=null){const n=S.courts.length-1,kc=p=>p.kc==null?n:Math.min(p.kc,n);w=w.map((p,j)=>({p,j,d:Math.abs(kc(p)-i)})).sort((x,y)=>x.d-y.d||x.j-y.j).map(x=>x.p);const f=pick(w);return f?teams(f):null}
+  const L=i==null||F==='king'?0:cskill(i);
   if(L){const at=(p,d)=>Math.abs(p.skill-L)<=d||(lk(p.id)&&P(lk(p.id)).in&&Math.abs(P(lk(p.id)).skill-L)<=d),ex=w.filter(p=>at(p,0));
     if(!ex.length)return null;let f=pick(ex);if(!f)f=pick(ex.concat(w.filter(p=>!ex.includes(p)&&at(p,1))));return f?teams(f):null}
   const f=pick(w);return f?teams(f):null}
 function upNext(){const idx=S.courts.map((c,i)=>i).sort((x,y)=>(S.courts[x]?1:0)-(S.courts[y]?1:0)||x-y);
   for(const i of idx){const t=nextMatch(i);if(t)return {i,t}}return null}
 const cskAny=()=>S.courts.some((c,i)=>cskill(i));
-function fill(i){const t=nextMatch(i);if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
+function fill(i){if(S.format==='rr'){const pl=rrPlan();if(!pl.length)return false;pl.forEach((t,j)=>{S.courts[j]={a:t.a,b:t.b}});S.rnd=(S.rnd||0)+1;return true}
+  const t=nextMatch(i);if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
 function record(i,win,sa,sb){
   const c=S.courts[i];if(!c)return;
   S.log.push({id:'m'+(++S.n),court:i+1,cn:(S.cnames&&S.cnames[i])||'',a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
   const W=win==='a'?c.a:c.b,L=win==='a'?c.b:c.a;
   W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W';delete p.front}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L';delete p.front}});
+  if(S.format==='king'){const n=S.courts.length-1;W.forEach(id=>{const p=P(id);if(p)p.kc=Math.max(i-1,0)});L.forEach(id=>{const p=P(id);if(p)p.kc=Math.min(i+1,n)})}
   S.courts[i]=null;
 }
 const rankBy=L=>{const keep=rf;rf=L;const r=ranking();rf=keep;return r};
@@ -500,8 +557,18 @@ function vAwards(){const A=awardData();if(!A.list.length&&!A.podium.length)retur
   if(A.podium.length)h+='<div class="li"><div class="grow"><div class="nm">Top '+A.podium.length+' podium</div><div class="meta">'+A.podium.map(r=>esc(r.p.name)).join(', ')+'</div></div><button class="btn sm" data-act="award" data-k="podium">Card</button></div>';
   A.list.forEach(a=>{h+='<div class="li"><div class="grow"><div class="nm">'+esc(a.title.charAt(0)+a.title.slice(1).toLowerCase())+'</div><div class="meta">'+a.ids.map(id=>esc(pname(id))).join(' &amp; ')+' · '+esc(a.hl)+'</div></div><button class="btn sm" data-act="award" data-k="'+a.k+'">Card</button></div>'});
   return h+'<button class="btn" data-act="allawards">Share or download all award cards</button></div>'}
-function vsBlock(a,b){return '<div class="vs"><div class="tm"><b>Team 1</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>Team 2</b>'+b.map(pn).join('')+'</div></div>'}
+function vsBlock(a,b){const cl=S.format==='club',t1=cl?esc(gname(grp(P(a[0])))):'Team 1',t2=cl?esc(gname(grp(P(b[0])))):'Team 2';return '<div class="vs"><div class="tm"><b>'+t1+'</b>'+a.map(pn).join('')+'</div><div class="vsx">VS</div><div class="tm"><b>'+t2+'</b>'+b.map(pn).join('')+'</div></div>'}
 
+function whyNone(w){const F=S.format;
+  if(F==='rr'&&S.courts.some(c=>c))return 'Round '+(S.rnd||1)+' is in play. The next round is drawn when every court has finished.';
+  if(w.length<4)return '';
+  if(F==='mixed')return 'Mixed Doubles needs two men and two women waiting. Waiting now: '+w.filter(p=>gen(p)==='m').length+' men, '+w.filter(p=>gen(p)==='f').length+' women.';
+  if(F==='club')return 'Club Wars needs two waiting players from each group. Waiting now: '+esc(gname('a'))+' '+w.filter(p=>grp(p)==='a').length+', '+esc(gname('b'))+' '+w.filter(p=>grp(p)==='b').length+'.';
+  return ''}
+function rrMore(){if(S.format!=='rr')return '';const pl=rrPlan(),nm=t=>t.map(id=>esc(pname(id))).join(' & '),pr=rrProg();
+  return '<div class="note">'+(pl.length>1?'Also in this round: '+pl.slice(1).map((t,j)=>cname(j+1)+': '+nm(t.a)+' vs '+nm(t.b)).join('; ')+'. ':'')+pr[0]+' of '+pr[1]+' possible partner pairings played so far.</div>'}
+function vClub(){if(S.format!=='club')return '';let a=0,b=0;S.log.forEach(m=>{const ga=m.a.map(id=>P(id)).filter(Boolean).map(grp),gb=m.b.map(id=>P(id)).filter(Boolean).map(grp);if(!ga.length||!gb.length||ga.some(x=>x!==ga[0])||gb.some(x=>x!==gb[0])||ga[0]===gb[0])return;const wg=m.win==='a'?ga[0]:gb[0];if(wg==='a')a++;else b++});
+  return '<div class="card"><h2>Club Wars score</h2><div class="vs"><div class="tm"><b>'+esc(gname('a'))+'</b><span class="stitle">'+a+'</span></div><div class="vsx">–</div><div class="tm"><b>'+esc(gname('b'))+'</b><span class="stitle">'+b+'</span></div></div><div class="note">One point for every match won against the other group.</div></div>'}
 function vCourts(){
   let h='';
   if(S.sample)h+='<div class="banner">These are sample players so you can try the desk. Open Session settings and tap Start fresh to clear them.</div>';
@@ -509,6 +576,8 @@ function vCourts(){
     +'<label for="sname">Session name (used as the DUPR event name)<input type="text" id="sname" data-ch="sname" value="'+esc(S.name)+'"></label>'
     +'<label for="fmt">Matching style<select id="fmt" data-ch="format">'+Object.keys(FM).map(k=>'<option value="'+k+'"'+(k===S.format?' selected':'')+'>'+FM[k][0]+'</option>').join('')+'</select></label>'
     +'<div class="note">'+FM[S.format][1]+'</div>'
+    +(S.format==='courts'?'<button class="btn" data-act="csplit">Split courts by skill again</button>':'')
+    +(S.format==='club'?'<div class="row"><label class="grow" for="tn0">Group 1 name<input type="text" id="tn0" data-ch="tn" data-i="0" maxlength="20" placeholder="Red" value="'+esc((S.tn&&S.tn[0])||'')+'"></label><label class="grow" for="tn1">Group 2 name<input type="text" id="tn1" data-ch="tn" data-i="1" maxlength="20" placeholder="Blue" value="'+esc((S.tn&&S.tn[1])||'')+'"></label></div><div class="note">'+esc(gname('a'))+': '+S.players.filter(p=>grp(p)==='a').length+' players. '+esc(gname('b'))+': '+S.players.filter(p=>grp(p)==='b').length+' players. Change a player\'s group on the Players tab.</div><button class="btn" data-act="clubsplit" data-confirm="Tap again to redo the groups">Split players into two even groups</button>':'')
     +'<div class="row"><span class="grow"><b>Courts: '+S.courts.length+'</b></span><button class="btn sm" data-act="cminus" aria-label="Remove a court">−</button><button class="btn sm" data-act="cplus" aria-label="Add a court">+</button></div>'
     +S.courts.map((c,i)=>'<div class="row"><label class="grow" for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label><label class="grow" for="cs'+i+'">Skill level<select id="cs'+i+'" data-ch="cskill" data-i="'+i+'"><option value="0">Any skill</option>'+lvOpts(cskill(i))+'</select></label></div>').join('')
     +(()=>{if(!cskAny())return '';if(S.courts.some((c,i)=>!cskill(i)))return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting. Courts set to Any skill take everyone.</div>';const cov=new Set();S.courts.forEach((c,i)=>{const L=cskill(i);[L-1,L,L+1].forEach(v=>cov.add(v))}),miss={};S.players.filter(p=>p.in&&!cov.has(p.skill)).forEach(p=>{miss[p.skill]=(miss[p.skill]||0)+1});const ks=Object.keys(miss);return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting.'+(ks.length?' <b>No court is set for: '+ks.map(k=>LV[k][0]+' ('+miss[k]+')').join(', ')+'.</b> They will not be matched until a court is set near their level or to Any skill.':'')+'</div>'})()
@@ -522,8 +591,8 @@ function vCourts(){
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
   const w=waiting(),un=upNext(),nx=un&&un.t,open=S.courts.some(c=>!c),canFill=S.courts.some((c,i)=>!c&&nextMatch(i));
-  h+='<div class="card next"><h2>Up next'+(nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
-    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>Fill open courts</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
+  h+='<div class="card next"><h2>Up next'+(S.format==='rr'?' · Round '+((S.rnd||0)+(S.courts.some(c=>c)?0:1)):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b)+rrMore():'<div class="note">'+(whyNone(w)||(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.'))+'</div>')
+    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   S.courts.forEach((c,i)=>{
     if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
     h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
@@ -534,7 +603,7 @@ function vCourts(){
 function vQueue(){
   const st=stats(),w=waiting();
   let h='<div class="card"><h2>Waiting ('+w.length+')</h2>'+(w.length?'':'<div class="note">Nobody is waiting.</div>');
-  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+(lk(p.id)?', locked with '+esc(P(lk(p.id)).name):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
+  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+(lk(p.id)?', locked with '+esc(P(lk(p.id)).name):'')+(S.format==='club'?', '+esc(gname(grp(p))):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
   h+='</div>';
   const on=S.players.filter(p=>onCourt(p.id)),out=S.players.filter(p=>!p.in);
   h+='<div class="card"><h2>On court ('+on.length+')</h2><div class="note">'+(on.map(p=>esc(p.name)).join(', ')||'No matches in play.')+'</div></div>';
@@ -553,6 +622,7 @@ function vPlayers(){
       +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(p.name)+'" id="du-'+p.id+'" data-ch="pdupr" data-id="'+p.id+'" value="'+esc(p.duprId)+'" placeholder="DUPR ID" maxlength="12" style="flex-basis:110px">'
       +'<select class="gsel" aria-label="Callout figure for '+esc(p.name)+'" id="pg-'+p.id+'" data-ch="pg" data-id="'+p.id+'"><option value="m">Male</option><option value="f"'+(p.g==='f'?' selected':'')+'>Female</option></select>'
       +'<select class="grow" aria-label="Locked partner for '+esc(p.name)+'" id="lk-'+p.id+'" data-ch="plock" data-id="'+p.id+'" style="flex-basis:150px"><option value="">No locked partner</option>'+S.players.filter(q=>q.id!==p.id).map(q=>'<option value="'+q.id+'"'+(lk(p.id)===q.id?' selected':'')+'>Partner: '+esc(q.name)+(lk(q.id)&&lk(q.id)!==p.id?' (now with '+esc(P(lk(q.id)).name)+')':'')+'</option>').join('')+'</select>'
+      +(S.format==='club'?'<select class="grow" aria-label="Group for '+esc(p.name)+'" id="tm-'+p.id+'" data-ch="pteam" data-id="'+p.id+'" style="flex-basis:110px"><option value="a">'+esc(gname('a'))+'</option><option value="b"'+(grp(p)==='b'?' selected':'')+'>'+esc(gname('b'))+'</option></select>':'')
       +'<button class="btn sm" data-act="toggle" data-id="'+p.id+'"'+(busy?' disabled':'')+'>'+(p.in?'Check out':'Check in')+'</button>'
       +(g||busy?'':'<button class="btn sm" data-act="rm" data-id="'+p.id+'" data-confirm="Tap again to remove">Remove</button>')+'</div>'});
   h+='</div><details class="card"><summary><b>Saved players ('+R.length+')</b> <span class="note">'+(db?'kept in this desk':CF.url&&CF.key?'synced with your database':'kept on this device')+'</span></summary>'
@@ -571,7 +641,7 @@ function vResults(){
   const tbl=rows=>{let t='<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>W</th><th>G</th><th>Win%</th>'+(any?'<th>+/−</th>':'')+'<th><span aria-hidden="true">Card</span></th></tr></thead><tbody>';
     rows.forEach(r=>{const d=r.pf-r.pa;t+='<tr><td class="rk">'+r.rank+'</td><td>'+esc(r.p.name)+' '+stars(r.p.skill)+'</td><td>'+r.w+'</td><td>'+r.g+'</td><td>'+Math.round(r.rate*100)+'</td>'+(any?'<td>'+(d>0?'+':'')+d+'</td>':'')+'<td><button class="btn sm" data-act="card" data-id="'+r.p.id+'" aria-label="Player card for '+esc(r.p.name)+'">Card</button></td></tr>'});
     return t+'</tbody></table></div>'};
-  let h='<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="-1"'+(rf===-1?' selected':'')+'>Separated by skill level</option><option value="0"'+(rf===0?' selected':'')+'>Everyone together</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
+  let h=vClub()+'<div class="card"><h2>Rankings</h2><label for="rf">Show<select id="rf" data-ch="rf"><option value="-1"'+(rf===-1?' selected':'')+'>Separated by skill level</option><option value="0"'+(rf===0?' selected':'')+'>Everyone together</option>'+lv.map(n=>'<option value="'+n+'"'+(n===rf?' selected':'')+'>'+'★'.repeat(n)+' '+LV[n][0]+' only</option>').join('')+'</select></label>';
   if(rf===-1){const gs=[...lv].reverse().map(n=>[n,rankBy(n)]).filter(g=>g[1].length);
     if(!gs.length)h+='<div class="note">Rankings appear after the first result.</div>';
     gs.forEach(([n,rows])=>{h+='<h3 class="lvh">'+stars(n)+' '+LV[n][0]+'</h3>'+tbl(rows)});
@@ -670,7 +740,7 @@ let tt;function toast(m){const t=document.getElementById('toast');t.textContent=
 /* ---------- saving ---------- */
 let db=null,dl=null,saving=false,dirty=false,st;
 function setSync(ok){const e=document.getElementById('sync');e.textContent=ok?'Saved':'Saved on this device';e.className='pill ok'}
-function commit(){if(LIVE){render();return}touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
+function commit(){if(LIVE){render();return}if(S.format==='club')clubAssign();touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
 async function flush(){
   if(!db||saving||!dirty)return;saving=true;dirty=false;
   try{await db.doc('sessions/current').set({state:JSON.stringify(S),at:S.at});setSync(true)}catch(e){setSync(false)}
@@ -740,6 +810,8 @@ document.addEventListener('click',e=>{
   else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null});S.players[S.players.length-1].ci=S.seq;credit(S.players[S.players.length-1])}
   else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
   else if(a==='wrap'){if(!wrapUp())return}
+  else if(a==='csplit'){if(!splitCourts())return toast('Add players first.')}
+  else if(a==='clubsplit')clubSplit();
   else if(a==='fresh'){S=blank();tab='players'}
   else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in){p.q=++S.seq;p.ci=S.seq;credit(p)}else delete p.front}
   else if(a==='rm')S.players=S.players.filter(p=>p.id!==id);
@@ -758,9 +830,11 @@ document.addEventListener('change',e=>{
   if(c==='sname')S.name=el.value.trim()||'Open Play';
   else if(c==='voice')S.voice=el.value;
   else if(c==='cdur')S.cdur=+el.value;
-  else if(c==='cskill'){S.cskill=S.cskill||[];S.cskill[+el.dataset.i]=+el.value}
+  else if(c==='cskill'){delete S.cauto;S.cskill=S.cskill||[];S.cskill[+el.dataset.i]=+el.value}
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
-  else if(c==='format')S.format=el.value;
+  else if(c==='format'){const old=S.format;S.format=el.value;S.players.forEach(p=>{delete p.kc});if(old==='courts'&&S.cauto){S.cskill=[];delete S.cauto}if(S.format==='courts'&&!cskAny())splitCourts();if(S.format==='club')clubAssign()}
+  else if(c==='tn'){S.tn=S.tn||['',''];S.tn[+el.dataset.i]=el.value.trim()}
+  else if(c==='pteam'){const p=P(el.dataset.id);if(p){p.team=el.value==='b'?'b':'a';const l=lk(p.id);if(l)P(l).team=p.team}}
   else if(c==='dupr')S.dupr=el.checked;
   else if(c==='bal')S.bal=el.checked;
   else if(c==='arr')S.arr=el.value;
