@@ -70,6 +70,10 @@ nav button[aria-current=true]{color:var(--accent);border-top-color:var(--accent)
 .ov input{font-size:28px;text-align:center;font-family:var(--display)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;max-width:90%;display:none}
 [hidden]{display:none!important}
+body.viewing [data-act=editm],body.viewing [data-act=editl],body.viewing [data-act=swapw],body.viewing [data-act=delm]{display:none}
+.viewbar{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.viewbar span{flex:1;min-width:180px}
+.viewbar .btn{background:#0a0a0a;color:#ffe100;border-color:#0a0a0a}
 /* new match callout */
 #callout{position:fixed;inset:0;z-index:5;overflow:hidden;background:#07080c;color:#fff;--u:min(1vw,1.78vh);font-family:var(--shout)}
 .mc{position:absolute;left:50%;top:50%;width:calc(var(--u)*100);height:calc(var(--u)*56.2);transform:translate(-50%,-50%);overflow:hidden;display:flex;flex-direction:column;align-items:center}
@@ -196,6 +200,59 @@ async function rSync(say){if(!CF.url||!CF.key)return;
   try{const remote=(await cf('GET','/players')).players||[],miss=R.filter(x=>!remote.some(y=>rkey(y.name)===rkey(x.name)));
     rMerge(remote);if(miss.length)await cf('PUT','/players',miss);if(say)toast('Player database synced: '+R.length+' players.');if(tab==='players'&&!dlg)render()}
   catch(e){if(say)toast('Could not reach the player database. Check the URL and key.')}}
+
+/* ---------- past sessions ---------- */
+let H=[],LIVE=null;
+try{H=JSON.parse(localStorage.getItem(K+'-hist'))||[]}catch(e){}
+const hMeta=h=>({id:h.id,name:h.name,date:h.date,at:h.at,n:h.n,pc:h.pc});
+const hSort=()=>H.sort((a,b)=>b.at-a.at);
+function hStore(){try{localStorage.setItem(K+'-hist',JSON.stringify(H))}catch(e){toast('This device is out of storage for past sessions.')}}
+function hIndex(){if(db){try{db.doc('sessions/index').set({list:JSON.stringify(H.map(hMeta)),at:Date.now()}).catch(()=>{})}catch(e){}}}
+function hDoc(h){if(db&&h.state){try{db.doc('sessions/'+h.id).set({state:JSON.stringify(h.state),at:h.at,name:h.name,date:h.date,n:h.n,pc:h.pc}).catch(()=>{})}catch(e){}}}
+function hPush(h){hDoc(h);hIndex();
+  if(CF.url&&CF.key)cf('PUT','/sessions',{...hMeta(h),state:h.state}).then(()=>{h.up=h.at;hStore()}).catch(()=>toast('Saved on this device. The database copy will be retried on the next sync.'))}
+async function hSync(){if(!CF.url||!CF.key)return;
+  try{const remote=(await cf('GET','/sessions')).sessions||[];
+    remote.forEach(r=>{if(r&&r.id&&!H.some(h=>h.id===r.id))H.push({id:r.id,name:r.name,date:r.date,at:r.at,n:r.n,pc:r.pc,up:r.at})});
+    for(const h of H){if(h.state&&!remote.some(r=>r.id===h.id&&r.at>=h.at)){await cf('PUT','/sessions',{...hMeta(h),state:h.state});h.up=h.at}}
+    hSort();hStore();if(tab==='results'&&!dlg&&!LIVE&&!document.querySelector('.ov'))render()}catch(e){}}
+async function hState(h){if(h.state)return h.state;
+  if(db){try{const s=await db.doc('sessions/'+h.id).get();if(s.exists){const d=s.data();if(d&&d.state){h.state=JSON.parse(d.state);hStore();return h.state}}}catch(e){}}
+  if(CF.url&&CF.key){try{const r=await cf('GET','/sessions?id='+encodeURIComponent(h.id));if(r&&r.session&&r.session.state){h.state=r.session.state;hStore();return h.state}}catch(e){}}
+  toast('Could not load that session. Check the connection and try again.');return null}
+function wrapUp(){
+  if(S.sample)return toast('This is the sample session. Tap Start fresh in Session settings first.');
+  if(!S.log.length)return toast('No results yet, so there is nothing to save.');
+  if(S.courts.some(c=>c))return toast('Finish or clear the matches on court first.');
+  const st=JSON.parse(JSON.stringify(S)),played=new Set();st.log.forEach(m=>m.a.concat(m.b).forEach(id=>played.add(id)));
+  const id=S.hid||('s'+Date.now().toString(36));delete st.hid;
+  const h={id,name:S.name,date:st.log[st.log.length-1].d||today(),at:Date.now(),n:st.log.length,pc:played.size,state:st};
+  H=H.filter(x=>x.id!==id);H.push(h);hSort();hStore();hPush(h);
+  const n=blank();['format','dupr','stype','nohdr','loc','bal','arr','voice','cdur','cnames','cskill'].forEach(k=>{if(st[k]!==undefined)n[k]=JSON.parse(JSON.stringify(st[k]))});n.courts=st.courts.map(()=>null);
+  S=n;prevSig=null;tab='results';dlg={kind:'saved',id};return true}
+async function hView(id){const h=H.find(x=>x.id===id);if(!h)return;const st=await hState(h);if(!st)return;
+  if(!LIVE)LIVE=S;S=st;prevSig=null;dlg=null;tab='results';rf=-1;render();window.scrollTo(0,0)}
+function hBack(){if(!LIVE)return;S=LIVE;LIVE=null;prevSig=null;tab='results';render();window.scrollTo(0,0)}
+function saveText(fn,text){
+  if(!dl){try{const u=URL.createObjectURL(new Blob([text],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('CSV downloaded.')}catch(err){toast('Could not download. Use Copy CSV.')}return}
+  dl.save({filename:fn,data:text}).then(()=>toast('CSV saved.'),err=>toast(err&&err.code==='declined'?'Download cancelled.':'Could not save the file. Use Copy CSV.'))}
+const csvName=(name,d)=>'dupr-'+String(name).replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+d+'.csv';
+async function hCsv(id){const h=H.find(x=>x.id===id);if(!h)return;const st=await hState(h);if(!st)return;
+  const keep=S;let c;S=st;try{c=csvData()}finally{S=keep}
+  if(!c.ok.length)return toast('No matches in that session are ready for DUPR. Open it and check the DUPR tab.');
+  saveText(csvName(h.name,h.date),c.text);if(c.bad.length)setTimeout(()=>toast(c.bad.length+' matches were held back. Open the session and check the DUPR tab.'),3000)}
+async function hOpen(id){const h=H.find(x=>x.id===id);if(!h)return;
+  if(!S.sample&&(S.log.length||S.courts.some(c=>c)))return toast('Wrap up the current session first, then reopen this one.');
+  const st=await hState(h);if(!st)return;S=JSON.parse(JSON.stringify(st));S.hid=id;S.sample=false;prevSig=null;tab='results';commit();toast('Session reopened. Wrap it up again to save your changes.')}
+function hDel(id){H=H.filter(x=>x.id!==id);hStore();hIndex();
+  if(db){try{const r=db.doc('sessions/'+id);if(r.delete)r.delete().catch(()=>{})}catch(e){}}
+  if(CF.url&&CF.key)cf('DELETE','/sessions?id='+encodeURIComponent(id)).catch(()=>toast('Deleted here. The database copy could not be reached.'));render()}
+function vWrap(){if(LIVE||S.sample||!S.log.length)return '';
+  return '<div class="card"><h2>Wrap up</h2><div class="note">Saves the results, standings and awards of this session under Past sessions, then starts a clean session. Your saved players stay.</div><button class="btn pri" data-act="wrap" data-confirm="Tap again to save and start a new session">Wrap up session</button></div>'}
+function vHist(){if(LIVE)return '';let h='<div class="card"><h2>Past sessions ('+H.length+')</h2>';
+  if(!H.length)h+='<div class="note">Sessions you wrap up are kept here with their results, awards and DUPR CSV.</div>';
+  H.forEach(x=>{const d=' data-id="'+esc(x.id)+'"';h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+esc(x.name)+'</div><div class="meta">'+esc(x.date)+' · '+x.n+' matches · '+x.pc+' players</div></div><button class="btn sm" data-act="hview"'+d+'>View</button><button class="btn sm" data-act="hcsv"'+d+'>DUPR CSV</button><button class="btn sm" data-act="hopen"'+d+' data-confirm="Tap again to reopen">Reopen</button><button class="btn sm" data-act="hdel"'+d+' data-confirm="Tap again to delete">Delete</button></div>'});
+  return h+(H.length?'<div class="note">'+(db?'Kept in this desk.':CF.url&&CF.key?'Kept on this device and in your database.':'Kept on this device only. Add your database key on the Players tab to back them up.')+'</div>':'')+'</div>'}
 
 /* ---------- logic ---------- */
 const P=id=>S.players.find(p=>p.id===id);
@@ -522,12 +579,12 @@ function vResults(){
   else{const rows=ranking();
     if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
     else h+=tbl(rows)+'<div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
-  h+='</div>'+vAwards()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
+  h+='</div>'+vAwards()+vWrap()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
     h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
       +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+'<button class="btn sm" data-act="editl" data-id="'+m.id+'">Edit players</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
       +'<button class="btn sm" data-act="delm" data-id="'+m.id+'" data-confirm="Tap again to delete">Delete</button></div>'});
-  return h+'</div>';
+  return h+'</div>'+vHist();
 }
 function vDupr(){
   const c=csvData();
@@ -541,7 +598,7 @@ function vDupr(){
     +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.nohdr?'':' checked')+'> Include the column header row</label>'
     +'<label for="csv">CSV, one row per match, 27 columns<textarea id="csv" readonly>'+esc(c.text)+'</textarea></label>'
     +'<div class="row"><button class="btn pri grow" data-act="dl"'+(c.ok.length?'':' disabled')+'>Download CSV</button><button class="btn grow" data-act="copy"'+(c.ok.length?'':' disabled')+'>Copy CSV</button></div></div>';
-  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. Session data stays in this browser on this device.</div></div>';
+  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. The current session is kept in this browser. Wrapped-up sessions are listed under Past sessions on the Results tab.</div></div>';
   return h;
 }
 function vScreen(){
@@ -586,16 +643,19 @@ function nextCall(){
   calling=true;showCall(q.i,S.courts[q.i],()=>{calling=false;nextCall()});
 }
 function render(){
-  document.body.classList.toggle('screen',screen);checkCalls();
+  document.body.classList.toggle('screen',screen);document.body.classList.toggle('viewing',!!LIVE);checkCalls();
   if(screen){document.getElementById('view').innerHTML=vScreen();document.getElementById('dlg').innerHTML='';return}
   document.getElementById('hname').textContent=S.name;
   document.getElementById('hsub').textContent=FM[S.format][0]+' · '+S.players.filter(p=>p.in).length+' checked in · '+S.log.length+' played';
-  document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>'<button data-act="tab" data-t="'+k+'" aria-current="'+(k===tab)+'">'+l+'</button>').join('');
+  if(LIVE&&tab!=='results'&&tab!=='dupr')tab='results';
+  document.getElementById('tabs').innerHTML=(LIVE?TABS.filter(t=>t[0]==='results'||t[0]==='dupr'):TABS).map(([k,l])=>'<button data-act="tab" data-t="'+k+'" aria-current="'+(k===tab)+'">'+l+'</button>').join('');
   const open=document.querySelector('details')&&document.querySelector('details').open;
-  document.getElementById('view').innerHTML=({courts:vCourts,queue:vQueue,players:vPlayers,results:vResults,dupr:vDupr})[tab]();
+  document.getElementById('view').innerHTML=(LIVE?'<div class="banner viewbar"><span>Viewing a saved session: <b>'+esc(S.name)+'</b>. It is read-only.</span><button class="btn sm" data-act="hback">Back to current session</button></div>':'')+({courts:vCourts,queue:vQueue,players:vPlayers,results:vResults,dupr:vDupr})[tab]();
   if(open&&document.querySelector('details'))document.querySelector('details').open=true;
   let d='';
-  if(dlg&&dlg.kind==='edit'){const cur=dlg.a.concat(dlg.b),pool=dlg.src==='log'?S.players.map(p=>p.id):cur.concat(waiting().map(p=>p.id).filter(id=>!cur.includes(id)));
+  if(dlg&&dlg.kind==='saved'){const x=H.find(q=>q.id===dlg.id);
+    if(x)d='<div class="ov"><div class="card" role="dialog" aria-label="Session saved"><h2>Session saved</h2><div class="note">'+esc(x.name)+' · '+x.n+' matches · '+x.pc+' players. Find it under Past sessions on the Results tab. A new session is ready and your saved players are kept.</div><div class="row"><button type="button" class="btn pri grow" data-act="hcsv" data-id="'+esc(x.id)+'">Download DUPR CSV</button><button type="button" class="btn grow" data-act="hview" data-id="'+esc(x.id)+'">View results</button><button type="button" class="btn grow" data-act="closedlg">Done</button></div></div></div>';else dlg=null}
+  else if(dlg&&dlg.kind==='edit'){const cur=dlg.a.concat(dlg.b),pool=dlg.src==='log'?S.players.map(p=>p.id):cur.concat(waiting().map(p=>p.id).filter(id=>!cur.includes(id)));
     const sel=k=>'<select id="es'+k+'" data-ch="eslot" data-k="'+k+'" aria-label="'+(k<2?'Team 1':'Team 2')+' player '+(k%2+1)+'">'+pool.map(id=>{const p=P(id);return p?'<option value="'+id+'"'+(id===cur[k]?' selected':'')+'>'+esc(p.name)+' ('+LV[p.skill][0]+')'+(cur.includes(id)&&id!==cur[k]?' · swap':'')+'</option>':''}).join('')+(P(cur[k])?'':'<option value="'+cur[k]+'" selected>Removed player</option>')+'</select>';
     d='<div class="ov"><div class="card" role="dialog" aria-label="Edit match players"><h2>'+(dlg.src==='next'?'Pick the next match':dlg.src==='log'?'Edit match players':'Edit '+cname(dlg.i))+'</h2><div class="note">'+(dlg.src==='log'?'Change who played. The score and winner stay as recorded.':'Pick from the players in this match or anyone waiting. Choosing someone already in the match swaps the two.')+'</div><label for="es0">Team 1</label>'+sel(0)+sel(1)+'<label for="es2">Team 2</label>'+sel(2)+sel(3)+'<div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="button" class="btn pri grow" data-act="esave">'+(dlg.src==='next'?'Send to court':'Save match')+'</button></div></div></div>'}
   else if(dlg){const m=dlg.kind==='court'?S.courts[dlg.i]:S.log.find(x=>x.id===dlg.id);
@@ -610,7 +670,7 @@ let tt;function toast(m){const t=document.getElementById('toast');t.textContent=
 /* ---------- saving ---------- */
 let db=null,dl=null,saving=false,dirty=false,st;
 function setSync(ok){const e=document.getElementById('sync');e.textContent=ok?'Saved':'Saved on this device';e.className='pill ok'}
-function commit(){touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
+function commit(){if(LIVE){render();return}touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
 async function flush(){
   if(!db||saving||!dirty)return;saving=true;dirty=false;
   try{await db.doc('sessions/current').set({state:JSON.stringify(S),at:S.at});setSync(true)}catch(e){setSync(false)}
@@ -622,6 +682,10 @@ async function flush(){
   try{db=await window.claude.use('db')}catch(e){}
   if(!db)return;
   try{const rs=await db.doc('roster/main').get();if(rs.exists){const d=rs.data();if(d&&d.list)rMerge(JSON.parse(d.list))}else if(R.length)rStore()}catch(e){}
+  try{const ix=await db.doc('sessions/index').get(),have=new Set();
+    if(ix.exists){const d=ix.data();JSON.parse((d&&d.list)||'[]').forEach(r=>{if(!r||!r.id)return;have.add(r.id);if(!H.some(h=>h.id===r.id))H.push(r)});hSort();hStore()}
+    const miss=H.filter(h=>h.state&&!have.has(h.id));if(miss.length){miss.forEach(hDoc);hIndex()}
+    if(tab==='results'&&!dlg&&!LIVE)render()}catch(e){}
   try{const snap=await db.doc('sessions/current').get();
     if(snap.exists){const d=snap.data();if(d&&d.state&&!touched&&d.at>(S.at||0)){S=JSON.parse(d.state);render()}}
     setSync(true);if(dirty)flush();
@@ -633,6 +697,7 @@ async function flush(){
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
   const a=el.dataset.act,i=+el.dataset.i,id=el.dataset.id;
+  if(LIVE&&!['tab','card','award','allawards','closecard','dlcard','sharecard','copy','dl','hback','closedlg'].includes(a)){toast('Saved sessions are read-only. Go back to the current session to make changes.');return}
   if(el.dataset.confirm&&!el.classList.contains('armed')){el.classList.add('armed');el.dataset.old=el.textContent;el.textContent=el.dataset.confirm;setTimeout(()=>{if(el.isConnected){el.classList.remove('armed');el.textContent=el.dataset.old}},3000);return}
   if(a==='tab'){tab=el.dataset.t;render();window.scrollTo(0,0);return}
   if(a==='screen'){setScreen(true);return}
@@ -642,6 +707,11 @@ document.addEventListener('click',e=>{
   if(a==='zm'||a==='zp'){z=Math.round(Math.min(1.5,Math.max(.4,z+(a==='zp'?.1:-.1)))*10)/10;try{localStorage.setItem(K+'-z',z)}catch(err){}applyZ();return}
   if(a==='full'){try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>toast('Full screen is not available here.'))}catch(err){toast('Full screen is not available here.')}return}
   if(a==='closedlg'){dlg=null;render();return}
+  if(a==='hback'){hBack();return}
+  if(a==='hview'){hView(id);return}
+  if(a==='hcsv'){hCsv(id);return}
+  if(a==='hopen'){hOpen(id);return}
+  if(a==='hdel'){hDel(id);return}
   if(a==='card'){showCard(id);return}
   if(a==='award'){showAward(el.dataset.k);return}
   if(a==='allawards'){allAwards();return}
@@ -659,9 +729,7 @@ document.addEventListener('click',e=>{
     else{const k=d.to!=null&&!S.courts[d.to]?d.to:S.courts.findIndex(c=>!c);if(k<0)return toast('No court is open.');if(d.a.concat(d.b).some(x=>onCourt(x)||!P(x)||!P(x).in))return toast('One of these players is no longer waiting. Pick again.');S.courts[k]={a:d.a,b:d.b}}
     dlg=null;commit();return}
   if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
-  if(a==='dl'){const fn='dupr-'+S.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+today()+'.csv';
-    if(!dl){try{const u=URL.createObjectURL(new Blob([csvData().text],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('CSV downloaded.')}catch(err){toast('Could not download. Use Copy CSV.')}return}
-    dl.save({filename:fn,data:csvData().text}).then(()=>toast('CSV saved.'),err=>toast(err&&err.code==='declined'?'Download cancelled.':'Could not save the file. Use Copy CSV.'));return}
+  if(a==='dl'){saveText(csvName(S.name,LIVE&&S.log.length&&S.log[S.log.length-1].d||today()),csvData().text);return}
   if(a==='fill'){if(!fill(i))toast('No match can be formed yet.')}
   else if(a==='fillall'){let n=0;S.courts.forEach((c,k)=>{if(!c&&fill(k))n++});if(!n)toast('No match can be formed yet.')}
   else if(a==='clear')S.courts[i]=null;
@@ -671,6 +739,7 @@ document.addEventListener('click',e=>{
   else if(a==='rsync'){rSync(true);return}
   else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null});S.players[S.players.length-1].ci=S.seq;credit(S.players[S.players.length-1])}
   else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
+  else if(a==='wrap'){if(!wrapUp())return}
   else if(a==='fresh'){S=blank();tab='players'}
   else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in){p.q=++S.seq;p.ci=S.seq;credit(p)}else delete p.front}
   else if(a==='rm')S.players=S.players.filter(p=>p.id!==id);
@@ -683,6 +752,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.ch;if(!c)return;
   if(c==='rf'){rf=+el.value;render();return}
+  if(LIVE){render();toast('Saved sessions are read-only.');return}
   if(c==='eslot'){if(!dlg||dlg.kind!=='edit')return;const cur=dlg.a.concat(dlg.b),k=+el.dataset.k,j=cur.indexOf(el.value);if(j>=0&&j!==k)cur[j]=cur[k];cur[k]=el.value;dlg.a=cur.slice(0,2);dlg.b=cur.slice(2);render();return}
   if(c==='plock'){setLock(el.dataset.id,el.value||null);commit();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
@@ -697,7 +767,7 @@ document.addEventListener('change',e=>{
   else if(c==='stype')S.stype=el.value;
   else if(c==='hdr')S.nohdr=!el.checked;
   else if(c==='loc')S.loc=el.value.trim();
-  else if(c==='cfurl'||c==='cfkey'){CF[c==='cfurl'?'url':'key']=el.value.trim();try{localStorage.setItem(K+'-cf',JSON.stringify(CF))}catch(err){}render();if(CF.url&&CF.key)rSync(true);return}
+  else if(c==='cfurl'||c==='cfkey'){CF[c==='cfurl'?'url':'key']=el.value.trim();try{localStorage.setItem(K+'-cf',JSON.stringify(CF))}catch(err){}render();if(CF.url&&CF.key){rSync(true);hSync()}return}
   else if(c==='prename'){const p=P(el.dataset.id),nm=el.value.trim().replace(/\s+/g,' ');if(!p)return;
     if(!nm){el.value=p.name;return toast('A player needs a name.')}
     if(nm===p.name){el.value=nm;return}
@@ -715,7 +785,7 @@ document.addEventListener('input',e=>{
   document.getElementById('pdupr').value=x.duprId||'';document.getElementById('pskill').value=String(x.skill||3);document.getElementById('pg').value=x.gender==='f'?'f':'m';
 });
 document.addEventListener('submit',e=>{
-  e.preventDefault();
+  e.preventDefault();if(LIVE)return;
   if(e.target.id==='addf'){const nm=document.getElementById('pname').value.trim();if(!nm)return toast('Type a name first.');
     if(S.players.some(p=>p.name.toLowerCase()===nm.toLowerCase()))return toast(nm+' is already on the roster.');
     S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),g:document.getElementById('pg').value,in:true,q:++S.seq,last:null});S.players[S.players.length-1].ci=S.seq;credit(S.players[S.players.length-1]);rUpsert(S.players[S.players.length-1]);commit();document.getElementById('pname').focus();return}
@@ -731,7 +801,7 @@ window.addEventListener('storage',e=>{
   try{const n=JSON.parse(e.newValue);if(n&&n.players&&n.at>(S.at||0)){S=n;live=true;render()}}catch(err){}
 });
 render();
-rSync(false);
+rSync(false);hSync();
 </script>
 </body>
 </html>
