@@ -627,6 +627,20 @@ function sugShow(){const el=document.getElementById('sug'),inp=document.getEleme
   el.innerHTML=l.map((o,k)=>'<button type="button" role="option" data-act="sug" data-i="'+o.i+'"'+(k===sugI?' class="on"':'')+'><span>'+esc(o.x.name)+'</span><small>'+LV[o.x.skill||3][0]+(o.x.duprId?' · '+esc(o.x.duprId):'')+'</small></button>').join('');el.hidden=false;
   const on=el.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})}
 function sugPick(i){const x=R[i],inp=document.getElementById('pname');if(!x||!inp)return;inp.value=x.name;document.getElementById('pdupr').value=x.duprId||'';document.getElementById('pskill').value=String(x.skill||3);document.getElementById('pg').value=x.gender==='f'?'f':'m';sugHide();inp.focus()}
+function rEdit(i,field,val){const x=R[i];if(!x)return false;const old=x.name,sp=S.players.find(p=>rkey(p.name)===rkey(old));
+  if(field==='name'){const nm=String(val).trim().replace(/\s+/g,' ');
+    if(!nm){toast('A saved player needs a name.');return false}
+    if(nm===old)return false;
+    if(rkey(nm)!==rkey(old)&&rFind(nm)){toast(nm+' is already in the saved list.');return false}
+    if(sp&&S.players.some(q=>q!==sp&&rkey(q.name)===rkey(nm))){toast(nm+' is already in this session under another entry.');return false}
+    x.name=nm;if(sp)sp.name=nm}
+  else if(field==='duprId'){x.duprId=String(val).trim().toUpperCase();if(sp)sp.duprId=x.duprId}
+  else if(field==='skill'){x.skill=Math.min(6,Math.max(1,+val||3));if(sp)sp.skill=x.skill}
+  else if(field==='gender'){x.gender=val==='f'?'f':'m';if(sp)sp.g=x.gender}
+  rSort();rStore();
+  if(CF.url&&CF.key){const rec={name:x.name,duprId:x.duprId||'',skill:x.skill||3,gender:x.gender||'m'};
+    (rkey(old)===rkey(x.name)?Promise.resolve():cf('DELETE','/players?name='+encodeURIComponent(old))).then(()=>cf('PUT','/players',rec)).catch(()=>toast('Player database not reachable. Saved on this device.'))}
+  return true}
 function vPlayers(){
   const st=stats();
   let h='<form class="card" id="addf"><h2>Add player</h2><label for="pname">Name<input type="text" id="pname" autocomplete="off" maxlength="40" role="combobox" aria-controls="sug" aria-autocomplete="list"></label><div id="sug" class="sug" hidden></div>'
@@ -643,9 +657,12 @@ function vPlayers(){
       +'<button class="btn sm" data-act="toggle" data-id="'+p.id+'"'+(busy?' disabled':'')+'>'+(p.in?'Check out':'Check in')+'</button>'
       +(g||busy?'':'<button class="btn sm" data-act="rm" data-id="'+p.id+'" data-confirm="Tap again to remove">Remove</button>')+'</div>'});
   h+='</div><details class="card"><summary><b>Saved players ('+R.length+')</b> <span class="note">'+(db?'kept in this desk':CF.url&&CF.key?'synced with your database':'kept on this device')+'</span></summary>'
-    +'<div class="note">Everyone you add is saved here with their DUPR ID, and stays after Start fresh. Type a saved name in Add player to fill in the rest.</div>';
+    +'<div class="note">Everyone you add is saved here with their DUPR ID, and stays after Start fresh. Type a saved name in Add player to fill in the rest. Edit a name, DUPR ID, skill or figure here to correct it everywhere, including a player already in this session.</div>';
   R.forEach((x,i)=>{const here=S.players.some(p=>rkey(p.name)===rkey(x.name));
-    h+='<div class="li"><div class="grow"><span class="nm">'+esc(x.name)+'</span> <span class="meta">'+(x.duprId?esc(x.duprId):'no DUPR ID')+'</span></div>'
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><input type="text" class="nmi" aria-label="Saved name of '+esc(x.name)+'" id="rn-'+i+'" data-ch="rname" data-i="'+i+'" value="'+esc(x.name)+'" maxlength="40" autocomplete="off"></div>'
+      +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(x.name)+'" id="rd-'+i+'" data-ch="rdupr" data-i="'+i+'" value="'+esc(x.duprId||'')+'" placeholder="DUPR ID" maxlength="12" autocomplete="off" style="flex-basis:110px">'
+      +'<select class="grow" aria-label="Skill for '+esc(x.name)+'" id="rs-'+i+'" data-ch="rskill" data-i="'+i+'" style="flex-basis:150px">'+lvOpts(x.skill||3)+'</select>'
+      +'<select class="gsel" aria-label="Callout figure for '+esc(x.name)+'" id="rg-'+i+'" data-ch="rg" data-i="'+i+'"><option value="m">Male</option><option value="f"'+(x.gender==='f'?' selected':'')+'>Female</option></select>'
       +'<button class="btn sm" data-act="radd" data-i="'+i+'"'+(here?' disabled':'')+'>'+(here?'In session':'Add')+'</button>'
       +'<button class="btn sm" data-act="rrm" data-i="'+i+'" data-confirm="Tap again to forget">Forget</button></div>'});
   if(!db)h+='<label for="cfurl">Player database URL (Cloudflare Worker)<input type="url" id="cfurl" data-ch="cfurl" autocomplete="off" placeholder="https://openplay-players.example.workers.dev" value="'+esc(CF.url||'')+'"></label>'
@@ -861,6 +878,7 @@ document.addEventListener('change',e=>{
   else if(c==='hdr')S.nohdr=!el.checked;
   else if(c==='loc')S.loc=el.value.trim();
   else if(c==='cfurl'||c==='cfkey'){CF[c==='cfurl'?'url':'key']=el.value.trim();try{localStorage.setItem(K+'-cf',JSON.stringify(CF))}catch(err){}render();if(CF.url&&CF.key){rSync(true);hSync()}return}
+  else if(c==='rname'||c==='rdupr'||c==='rskill'||c==='rg'){if(!rEdit(+el.dataset.i,{rname:'name',rdupr:'duprId',rskill:'skill',rg:'gender'}[c],el.value)){render();return}}
   else if(c==='prename'){const p=P(el.dataset.id),nm=el.value.trim().replace(/\s+/g,' ');if(!p)return;
     if(!nm){el.value=p.name;return toast('A player needs a name.')}
     if(nm===p.name){el.value=nm;return}
