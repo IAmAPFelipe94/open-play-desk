@@ -130,6 +130,7 @@ header h1,.card h2,.cn{font-style:italic;text-transform:uppercase}
 .vsx{color:var(--ball);font-style:italic;font-size:20px}
 .next{border-color:var(--ball)}
 select.gsel{flex:0 0 96px;width:96px}
+input.nmi{font-weight:600;font-size:17px;margin-bottom:4px}
 .ov .pcard{max-width:520px;padding:10px}.pcard img{width:100%;height:auto;border-radius:6px;display:block}
 td .btn.sm{min-height:32px;padding:4px 9px}
 /* venue screen */
@@ -464,7 +465,7 @@ function vPlayers(){
     +'<button class="btn pri" type="submit">Add to back of queue</button></form>';
   h+='<div class="card"><h2>Roster ('+S.players.length+')</h2>'+(S.players.length?'':'<div class="note">No players yet. Add the first one above.</div>');
   S.players.forEach(p=>{const busy=onCourt(p.id),g=st[p.id].g;
-    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><span class="nm">'+esc(p.name)+'</span> <span class="meta">'+(busy?'on court':p.in?'checked in':'checked out')+(lk(p.id)?' · locked with '+esc(P(lk(p.id)).name):'')+'</span></div>'
+    h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><input type="text" class="nmi" aria-label="Name of '+esc(p.name)+'" id="nm-'+p.id+'" data-ch="prename" data-id="'+p.id+'" value="'+esc(p.name)+'" maxlength="40" autocomplete="off"> <span class="meta">'+(busy?'on court':p.in?'checked in':'checked out')+(lk(p.id)?' · locked with '+esc(P(lk(p.id)).name):'')+'</span></div>'
       +'<select class="grow" aria-label="Skill for '+esc(p.name)+'" id="sk-'+p.id+'" data-ch="pskill" data-id="'+p.id+'" style="flex-basis:150px">'+lvOpts(p.skill)+'</select>'
       +'<input class="grow" type="text" aria-label="DUPR ID for '+esc(p.name)+'" id="du-'+p.id+'" data-ch="pdupr" data-id="'+p.id+'" value="'+esc(p.duprId)+'" placeholder="DUPR ID" maxlength="12" style="flex-basis:110px">'
       +'<select class="gsel" aria-label="Callout figure for '+esc(p.name)+'" id="pg-'+p.id+'" data-ch="pg" data-id="'+p.id+'"><option value="m">Male</option><option value="f"'+(p.g==='f'?' selected':'')+'>Female</option></select>'
@@ -663,6 +664,13 @@ document.addEventListener('change',e=>{
   else if(c==='hdr')S.nohdr=!el.checked;
   else if(c==='loc')S.loc=el.value.trim();
   else if(c==='cfurl'||c==='cfkey'){CF[c==='cfurl'?'url':'key']=el.value.trim();try{localStorage.setItem(K+'-cf',JSON.stringify(CF))}catch(err){}render();if(CF.url&&CF.key)rSync(true);return}
+  else if(c==='prename'){const p=P(el.dataset.id),nm=el.value.trim().replace(/\s+/g,' ');if(!p)return;
+    if(!nm){el.value=p.name;return toast('A player needs a name.')}
+    if(nm===p.name){el.value=nm;return}
+    if(S.players.some(q=>q!==p&&q.name.toLowerCase()===nm.toLowerCase())){el.value=p.name;return toast(nm+' is already on the roster.')}
+    const old=p.name,e=rFind(old);p.name=nm;
+    if(e&&(rkey(old)===rkey(nm)||!rFind(nm))){e.name=nm;rSort();rStore();if(CF.url&&CF.key){const rec={name:nm,duprId:e.duprId||'',skill:e.skill||3,gender:e.gender||'m'};(rkey(old)===rkey(nm)?Promise.resolve():cf('DELETE','/players?name='+encodeURIComponent(old))).then(()=>cf('PUT','/players',rec)).catch(()=>toast('Player database not reachable. Saved on this device.'))}}
+    else rUpsert(p)}
   else if(c==='pskill'){P(el.dataset.id).skill=+el.value;rUpsert(P(el.dataset.id))}
   else if(c==='pg'){P(el.dataset.id).g=el.value;rUpsert(P(el.dataset.id))}
   else if(c==='pdupr'){P(el.dataset.id).duprId=el.value.trim().toUpperCase();rUpsert(P(el.dataset.id))}
