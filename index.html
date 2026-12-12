@@ -209,6 +209,13 @@ function rUpsert(p){if(!p||!p.name)return;const rec={name:p.name,duprId:p.duprId
   if(e){if(e.duprId===rec.duprId&&e.skill===rec.skill&&(e.gender||'m')===rec.gender)return;Object.assign(e,rec)}else R.push(rec);
   rSort();rStore();if(CF.url&&CF.key)cf('PUT','/players',rec).catch(()=>toast('Player database not reachable. Saved on this device.'))}
 function rMerge(list){(list||[]).forEach(x=>{if(!x||!x.name)return;const e=rFind(x.name);if(e){e.duprId=x.duprId||e.duprId;e.skill=x.skill||e.skill;e.gender=x.gender||e.gender||'m'}else R.push({name:x.name,duprId:x.duprId||'',skill:x.skill||3,gender:x.gender==='f'?'f':'m'})});rSort();rStore()}
+/* one-time clean-up: drop stale saved names that the database already holds under another name (same DUPR ID) */
+async function rMig(){if(!CF.url||!CF.key)return;let done;try{done=localStorage.getItem(K+'-mig1')}catch(e){}if(done)return;
+  try{const remote=(await cf('GET','/players')).players||[];if(!remote.length)return;
+    const names=new Set(remote.map(y=>rkey(y.name))),ids=new Set(remote.map(y=>String(y.duprId||'').toUpperCase()).filter(Boolean));
+    const keep=R.filter(x=>names.has(rkey(x.name))||!x.duprId||!ids.has(String(x.duprId).toUpperCase()));
+    if(keep.length!==R.length){R.length=0;keep.forEach(x=>R.push(x));rStore()}
+    try{localStorage.setItem(K+'-mig1','1')}catch(e){}}catch(e){}}
 async function rSync(say){if(!CF.url||!CF.key)return;
   try{const remote=(await cf('GET','/players')).players||[],miss=R.filter(x=>!remote.some(y=>rkey(y.name)===rkey(x.name)));
     rMerge(remote);if(miss.length)await cf('PUT','/players',miss);if(say)toast('Player database synced: '+R.length+' players.');if(tab==='players'&&!dlg)render()}
@@ -923,7 +930,7 @@ window.addEventListener('storage',e=>{
   try{const n=JSON.parse(e.newValue);if(n&&n.players&&n.at>(S.at||0)){S=n;live=true;render()}}catch(err){}
 });
 render();
-rSync(false);hSync();
+rMig().then(()=>{rSync(false);hSync()});
 </script>
 </body>
 </html>
