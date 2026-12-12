@@ -222,15 +222,22 @@ function partnered(a,b){let n=0;for(const x of S.log){if((x.a.includes(a)&&x.a.i
 const lk=id=>{const p=P(id),q=p&&p.lock?P(p.lock):null;return q&&q.lock===id?q.id:null};
 function setLock(id,to){const p=P(id);if(!p)return;const old=lk(id);if(old)delete P(old).lock;delete p.lock;
   if(to&&P(to)&&to!==id){const o=lk(to);if(o)delete P(o).lock;p.lock=to;P(to).lock=id}}
+const pk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+function pairMaps(){const pt={},tg={};for(const x of S.log){const all=x.a.concat(x.b);for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const k=pk(all[i],all[j]);tg[k]=(tg[k]||0)+1}
+    ;[x.a,x.b].forEach(t=>{if(t.length===2){const k=pk(t[0],t[1]);pt[k]=(pt[k]||0)+1}})}return {pt,tg,m:gmap()}}
 function pick(w){
   w=w.filter(p=>{const l=lk(p.id);return !l||!P(l).in||w.some(x=>x.id===l)});
   if(w.length<4)return null;
   const mate=p=>{const l=lk(p.id);return l?w.find(x=>x.id===l)||null:null};
+  const mix=balOn()&&S.mixp!==false?pairMaps():null;
   for(const a of w){const g=[a],pa=mate(a);if(pa)g.push(pa);
-    const rest=w.filter(p=>!g.includes(p));let c;
-    if(S.format==='balanced')c=rest;
-    else if(S.format==='skill')c=rest.filter(p=>p.skill===a.skill).concat(rest.filter(p=>Math.abs(p.skill-a.skill)===1));
-    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);c=same.concat(rest.filter(p=>!same.includes(p)))}
+    const rest=w.filter(p=>!g.includes(p));let pools;
+    if(S.format==='balanced')pools=[rest];
+    else if(S.format==='skill')pools=[rest.filter(p=>p.skill===a.skill),rest.filter(p=>Math.abs(p.skill-a.skill)===1)];
+    else{const same=rest.filter(p=>!a.last||!p.last||p.last===a.last);pools=[same,rest.filter(p=>!same.includes(p))]}
+    if(mix){const sc=p=>g.reduce((t,x)=>t+3*(mix.pt[pk(p.id,x.id)]||0)+(mix.tg[pk(p.id,x.id)]||0),0);
+      pools=pools.map(pl=>pl.map((p,i)=>({p,i,e:effG(p,mix.m),s:sc(p)})).sort((x,y)=>x.e-y.e||x.s-y.s||x.i-y.i).map(x=>x.p))}
+    const c=[].concat(...pools);
     for(const p of c){if(g.length>=4)break;if(g.includes(p))continue;const q=mate(p);
       if(!q)g.push(p);else if(g.length<=2&&!g.includes(q))g.push(p,q)}
     if(g.length===4)return g;
@@ -243,7 +250,7 @@ function teams(f){
   const sp=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].map(([x,y])=>[x.map(i=>f[i]),y.map(i=>f[i])]);
   const val=sp.filter(([a,b])=>ok(a.map(p=>p.id),b.map(p=>p.id)));
   (val.length?val:sp).forEach(([a,b])=>{
-    const cost=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill)*10+partnered(a[0].id,a[1].id)+partnered(b[0].id,b[1].id);
+    const pa=partnered(a[0].id,a[1].id),pb=partnered(b[0].id,b[1].id),cost=Math.abs(a[0].skill+a[1].skill-b[0].skill-b[1].skill)*10+pa*pa+pb*pb;
     if(!best||cost<best.cost)best={cost,a:a.map(p=>p.id),b:b.map(p=>p.id)}});
   return best;
 }
