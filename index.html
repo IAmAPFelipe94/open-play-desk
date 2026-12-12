@@ -294,7 +294,7 @@ function sayText(i,c){const nm=t=>t.map(id=>{const p=P(id);return p?p.name:'a pl
 function sayLocal(text){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.rate=.95;u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
 function speak(text){
   if(!VO.on)return Promise.resolve();
-  const cap=new Promise(res=>setTimeout(res,16000));
+  const cap=new Promise(res=>setTimeout(res,25000));
   const run=(async()=>{
     try{if(!(CF.url&&CF.key&&aud))throw 0;
       const r=await fetch(CF.url.replace(/\/+$/,'')+'/speak',{method:'POST',headers:{'content-type':'application/json','x-desk-key':CF.key},body:JSON.stringify({text,voice:S.voice||'orion'})});
@@ -305,7 +305,7 @@ function speak(text){
 }
 function showCall(i,c,done){const el=document.getElementById('callout');el.innerHTML=calloutHTML(i,c);el.hidden=false;
   let open=true;const close=()=>{if(!open)return;open=false;el.hidden=true;el.innerHTML='';el.onclick=null;try{if(aud)aud.pause();speechSynthesis.cancel()}catch(e){}done&&done()};
-  el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,8000)),speak(sayText(i,c))]).then(close)}
+  el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,(S.cdur||16)*1000)),speak(sayText(i,c))]).then(close)}
 /* ---------- player cards and awards ---------- */
 const SHF='Anton,Impact,"Arial Narrow",sans-serif',BDF='Barlow,system-ui,sans-serif';
 function fitText(x,t,max,size,font,min){let s=size;const lo=min||18;for(;;){x.font=font.replace('%',s);if(x.measureText(t).width<=max||s<=lo)break;s-=2}return s}
@@ -432,6 +432,7 @@ function vCourts(){
     +S.courts.map((c,i)=>'<div class="row"><label class="grow" for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label><label class="grow" for="cs'+i+'">Skill level<select id="cs'+i+'" data-ch="cskill" data-i="'+i+'"><option value="0">Any skill</option>'+lvOpts(cskill(i))+'</select></label></div>').join('')
     +(()=>{if(!cskAny())return '';if(S.courts.some((c,i)=>!cskill(i)))return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting. Courts set to Any skill take everyone.</div>';const cov=new Set();S.courts.forEach((c,i)=>{const L=cskill(i);[L-1,L,L+1].forEach(v=>cov.add(v))}),miss={};S.players.filter(p=>p.in&&!cov.has(p.skill)).forEach(p=>{miss[p.skill]=(miss[p.skill]||0)+1});const ks=Object.keys(miss);return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting.'+(ks.length?' <b>No court is set for: '+ks.map(k=>LV[k][0]+' ('+miss[k]+')').join(', ')+'.</b> They will not be matched until a court is set near their level or to Any skill.':'')+'</div>'})()
     +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
+    +'<label for="cdur">Match callout stays on screen for<select id="cdur" data-ch="cdur">'+[8,12,16,20,25,30].map(n=>'<option value="'+n+'"'+(n===(S.cdur||16)?' selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
@@ -653,6 +654,7 @@ document.addEventListener('change',e=>{
   if(c==='plock'){setLock(el.dataset.id,el.value||null);commit();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
   else if(c==='voice')S.voice=el.value;
+  else if(c==='cdur')S.cdur=+el.value;
   else if(c==='cskill'){S.cskill=S.cskill||[];S.cskill[+el.dataset.i]=+el.value}
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format')S.format=el.value;
