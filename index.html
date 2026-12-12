@@ -236,8 +236,15 @@ function teams(f){
     if(!best||cost<best.cost)best={cost,a:a.map(p=>p.id),b:b.map(p=>p.id)}});
   return best;
 }
-function nextMatch(){const f=pick(waiting());return f?teams(f):null}
-function fill(i){const t=nextMatch();if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
+const cskill=i=>(S.cskill&&S.cskill[i])||0;
+function nextMatch(i){let w=waiting();const L=i==null?0:cskill(i);
+  if(L){const at=(p,d)=>Math.abs(p.skill-L)<=d||(lk(p.id)&&P(lk(p.id)).in&&Math.abs(P(lk(p.id)).skill-L)<=d),ex=w.filter(p=>at(p,0));
+    if(!ex.length)return null;let f=pick(ex);if(!f)f=pick(ex.concat(w.filter(p=>!ex.includes(p)&&at(p,1))));return f?teams(f):null}
+  const f=pick(w);return f?teams(f):null}
+function upNext(){const idx=S.courts.map((c,i)=>i).sort((x,y)=>(S.courts[x]?1:0)-(S.courts[y]?1:0)||x-y);
+  for(const i of idx){const t=nextMatch(i);if(t)return {i,t}}return null}
+const cskAny=()=>S.courts.some((c,i)=>cskill(i));
+function fill(i){const t=nextMatch(i);if(!t)return false;S.courts[i]={a:t.a,b:t.b};return true}
 function record(i,win,sa,sb){
   const c=S.courts[i];if(!c)return;
   S.log.push({id:'m'+(++S.n),court:i+1,cn:(S.cnames&&S.cnames[i])||'',a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
@@ -422,18 +429,19 @@ function vCourts(){
     +'<label for="fmt">Matching style<select id="fmt" data-ch="format">'+Object.keys(FM).map(k=>'<option value="'+k+'"'+(k===S.format?' selected':'')+'>'+FM[k][0]+'</option>').join('')+'</select></label>'
     +'<div class="note">'+FM[S.format][1]+'</div>'
     +'<div class="row"><span class="grow"><b>Courts: '+S.courts.length+'</b></span><button class="btn sm" data-act="cminus" aria-label="Remove a court">−</button><button class="btn sm" data-act="cplus" aria-label="Add a court">+</button></div>'
-    +S.courts.map((c,i)=>'<label for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label>').join('')
+    +S.courts.map((c,i)=>'<div class="row"><label class="grow" for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label><label class="grow" for="cs'+i+'">Skill level<select id="cs'+i+'" data-ch="cskill" data-i="'+i+'"><option value="0">Any skill</option>'+lvOpts(cskill(i))+'</select></label></div>').join('')
+    +(()=>{if(!cskAny())return '';if(S.courts.some((c,i)=>!cskill(i)))return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting. Courts set to Any skill take everyone.</div>';const cov=new Set();S.courts.forEach((c,i)=>{const L=cskill(i);[L-1,L,L+1].forEach(v=>cov.add(v))}),miss={};S.players.filter(p=>p.in&&!cov.has(p.skill)).forEach(p=>{miss[p.skill]=(miss[p.skill]||0)+1});const ks=Object.keys(miss);return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting.'+(ks.length?' <b>No court is set for: '+ks.map(k=>LV[k][0]+' ('+miss[k]+')').join(', ')+'.</b> They will not be matched until a court is set near their level or to Any skill.':'')+'</div>'})()
     +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
-  const w=waiting(),nx=nextMatch(),open=S.courts.some(c=>!c);
-  h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
-    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(nx&&open?'':' disabled')+'>Fill open courts</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
+  const w=waiting(),un=upNext(),nx=un&&un.t,open=S.courts.some(c=>!c),canFill=S.courts.some((c,i)=>!c&&nextMatch(i));
+  h+='<div class="card next"><h2>Up next'+(nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="note">'+(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.')+'</div>')
+    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>Fill open courts</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   S.courts.forEach((c,i)=>{
-    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span><span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nx?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -503,10 +511,10 @@ function vDupr(){
   return h;
 }
 function vScreen(){
-  const w=waiting(),nx=nextMatch(),keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
+  const w=waiting(),un=upNext(),nx=un&&un.t,keep=rf;rf=0;const rows=ranking().slice(0,8);rf=keep;
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
-  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
-  h+='<div class="card next"><h2>Up next</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
+  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
+  h+='<div class="card next"><h2>Up next'+(nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
   w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
   if(w.length>12)h+='<div class="note">+'+(w.length-12)+' more waiting</div>';
@@ -610,11 +618,11 @@ document.addEventListener('click',e=>{
   if(a==='editm'){dlg={kind:'log',id};render();return}
   if(a==='editc'){const c=S.courts[i];if(!c)return;dlg={kind:'edit',src:'court',i,a:[...c.a],b:[...c.b]};render();return}
   if(a==='editl'){const m=S.log.find(x=>x.id===id);if(!m)return;dlg={kind:'edit',src:'log',id,a:[...m.a],b:[...m.b]};render();return}
-  if(a==='editn'){const t=nextMatch(),w4=waiting().slice(0,4).map(p=>p.id);if(!t&&w4.length<4)return toast('Four waiting players are needed.');dlg={kind:'edit',src:'next',a:t?[...t.a]:w4.slice(0,2),b:t?[...t.b]:w4.slice(2)};render();return}
+  if(a==='editn'){const un=upNext(),t=un&&!S.courts[un.i]?un.t:null,w4=waiting().slice(0,4).map(p=>p.id);if(!t&&w4.length<4)return toast('Four waiting players are needed.');dlg={kind:'edit',src:'next',to:t?un.i:null,a:t?[...t.a]:w4.slice(0,2),b:t?[...t.b]:w4.slice(2)};render();return}
   if(a==='esave'){if(!dlg||dlg.kind!=='edit')return;const d=dlg;
     if(d.src==='court'){if(!S.courts[d.i]){dlg=null;render();return}S.courts[d.i]={a:d.a,b:d.b}}
     else if(d.src==='log'){const m=S.log.find(x=>x.id===d.id);if(m){m.a=d.a;m.b=d.b}}
-    else{const k=S.courts.findIndex(c=>!c);if(k<0)return toast('No court is open.');if(d.a.concat(d.b).some(x=>onCourt(x)||!P(x)||!P(x).in))return toast('One of these players is no longer waiting. Pick again.');S.courts[k]={a:d.a,b:d.b}}
+    else{const k=d.to!=null&&!S.courts[d.to]?d.to:S.courts.findIndex(c=>!c);if(k<0)return toast('No court is open.');if(d.a.concat(d.b).some(x=>onCourt(x)||!P(x)||!P(x).in))return toast('One of these players is no longer waiting. Pick again.');S.courts[k]={a:d.a,b:d.b}}
     dlg=null;commit();return}
   if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
   if(a==='dl'){const fn='dupr-'+S.name.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+today()+'.csv';
@@ -625,7 +633,7 @@ document.addEventListener('click',e=>{
   else if(a==='clear')S.courts[i]=null;
   else if(a==='win')record(i,el.dataset.s);
   else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
-  else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length)}
+  else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length);if(S.cskill)S.cskill.length=Math.min(S.cskill.length,S.courts.length)}
   else if(a==='rsync'){rSync(true);return}
   else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null})}
   else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
@@ -645,6 +653,7 @@ document.addEventListener('change',e=>{
   if(c==='plock'){setLock(el.dataset.id,el.value||null);commit();return}
   if(c==='sname')S.name=el.value.trim()||'Open Play';
   else if(c==='voice')S.voice=el.value;
+  else if(c==='cskill'){S.cskill=S.cskill||[];S.cskill[+el.dataset.i]=+el.value}
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format')S.format=el.value;
   else if(c==='dupr')S.dupr=el.checked;
