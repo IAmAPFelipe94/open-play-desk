@@ -199,7 +199,12 @@ async function rSync(say){if(!CF.url||!CF.key)return;
 const P=id=>S.players.find(p=>p.id===id);
 const cname=i=>esc((S.cnames&&S.cnames[i])||'Court '+(i+1)),mcourt=m=>esc(m.cn||'Court '+m.court);
 const onCourt=id=>S.courts.some(c=>c&&(c.a.includes(id)||c.b.includes(id)));
-const waiting=()=>S.players.filter(p=>p.in&&!onCourt(p.id)).sort((a,b)=>a.q-b.q);
+const balOn=()=>S.bal!==false;
+function gmap(){const m={};for(const x of S.log)x.a.concat(x.b).forEach(id=>{m[id]=(m[id]||0)+1});return m}
+const effG=(p,m)=>(m[p.id]||0)+(p.g0||0);
+function credit(p){const m=gmap(),o=S.players.filter(q=>q!==p&&q.in);if(!o.length)return;const lo=Math.min(...o.map(q=>effG(q,m)));p.g0=Math.max(p.g0||0,lo-(m[p.id]||0))}
+function waiting(){const w=S.players.filter(p=>p.in&&!onCourt(p.id));if(!balOn())return w.sort((a,b)=>a.q-b.q);const m=gmap();
+  return w.sort((a,b)=>(b.front?1:0)-(a.front?1:0)||(a.front&&b.front?a.q-b.q:0)||effG(a,m)-effG(b,m)||a.q-b.q)}
 function stats(){
   const m={};S.players.forEach(p=>m[p.id]={g:0,w:0,pf:0,pa:0,opp:[]});
   for(const x of S.log){const W=x.win==='a'?x.a:x.b;
@@ -250,7 +255,7 @@ function record(i,win,sa,sb){
   const c=S.courts[i];if(!c)return;
   S.log.push({id:'m'+(++S.n),court:i+1,cn:(S.cnames&&S.cnames[i])||'',a:c.a,b:c.b,win,sa:sa==null?null:sa,sb:sb==null?null:sb,d:today()});
   const W=win==='a'?c.a:c.b,L=win==='a'?c.b:c.a;
-  W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W'}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L'}});
+  W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W';delete p.front}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L';delete p.front}});
   S.courts[i]=null;
 }
 function ranking(){
@@ -435,6 +440,7 @@ function vCourts(){
     +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
     +'<label for="cdur">Match callout stays on screen for<select id="cdur" data-ch="cdur">'+[8,12,16,20,25,30].map(n=>'<option value="'+n+'"'+(n===(S.cdur||16)?' selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
+    +'<label class="chk" for="balg"><input type="checkbox" id="balg" data-ch="bal"'+(balOn()?' checked':'')+'> Balance games (players with fewer games go first)</label>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
@@ -637,12 +643,12 @@ document.addEventListener('click',e=>{
   else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
   else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length);if(S.cskill)S.cskill.length=Math.min(S.cskill.length,S.courts.length)}
   else if(a==='rsync'){rSync(true);return}
-  else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null})}
+  else if(a==='radd'){const x=R[i];if(!x||S.players.some(p=>rkey(p.name)===rkey(x.name)))return;S.players.push({id:'p'+(++S.n),name:x.name,skill:x.skill||3,duprId:x.duprId||'',g:x.gender==='f'?'f':'m',in:true,q:++S.seq,last:null});credit(S.players[S.players.length-1])}
   else if(a==='rrm'){const x=R[i];if(!x)return;R.splice(i,1);rStore();if(CF.url&&CF.key)cf('DELETE','/players?name='+encodeURIComponent(x.name)).catch(()=>toast('Player database not reachable.'));render();return}
   else if(a==='fresh'){S=blank();tab='players'}
-  else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in)p.q=++S.seq}
+  else if(a==='toggle'){const p=P(id);p.in=!p.in;if(p.in){p.q=++S.seq;credit(p)}else delete p.front}
   else if(a==='rm')S.players=S.players.filter(p=>p.id!==id);
-  else if(a==='front'){const p=P(id);p.q=Math.min(...S.players.map(x=>x.q))-1}
+  else if(a==='front'){const p=P(id);p.q=Math.min(...S.players.map(x=>x.q))-1;p.front=1}
   else if(a==='delm')S.log=S.log.filter(m=>m.id!==id);
   else if(a==='swapw'){const m=S.log.find(x=>x.id===id);m.win=m.win==='a'?'b':'a'}
   else return;
@@ -660,6 +666,7 @@ document.addEventListener('change',e=>{
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format')S.format=el.value;
   else if(c==='dupr')S.dupr=el.checked;
+  else if(c==='bal')S.bal=el.checked;
   else if(c==='stype')S.stype=el.value;
   else if(c==='hdr')S.nohdr=!el.checked;
   else if(c==='loc')S.loc=el.value.trim();
@@ -684,7 +691,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='addf'){const nm=document.getElementById('pname').value.trim();if(!nm)return toast('Type a name first.');
     if(S.players.some(p=>p.name.toLowerCase()===nm.toLowerCase()))return toast(nm+' is already on the roster.');
-    S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),g:document.getElementById('pg').value,in:true,q:++S.seq,last:null});rUpsert(S.players[S.players.length-1]);commit();document.getElementById('pname').focus();return}
+    S.players.push({id:'p'+(++S.n),name:nm,skill:+document.getElementById('pskill').value,duprId:document.getElementById('pdupr').value.trim().toUpperCase(),g:document.getElementById('pg').value,in:true,q:++S.seq,last:null});credit(S.players[S.players.length-1]);rUpsert(S.players[S.players.length-1]);commit();document.getElementById('pname').focus();return}
   if(e.target.id==='scf'){const a=document.getElementById('sa').value,b=document.getElementById('sb').value,sa=parseInt(a,10),sb=parseInt(b,10),er=document.getElementById('scerr');
     if(a===''||b===''||isNaN(sa)||isNaN(sb)||sa<0||sb<0){er.textContent='Enter both scores.';return}
     if(sa===sb){er.textContent='Scores are tied. A match needs a winner.';return}
