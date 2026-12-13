@@ -773,7 +773,13 @@ function render(){
     d='<div class="ov"><div class="card" role="dialog" aria-label="Edit match players"><h2>'+(dlg.src==='next'?'Pick the next match':dlg.src==='log'?'Edit match players':'Edit '+cname(dlg.i))+'</h2><div class="note">'+(dlg.src==='log'?'Change who played. The score and winner stay as recorded.':'Pick from the players in this match or anyone waiting. Choosing someone already in the match swaps the two.')+'</div><label for="es0">Team 1</label>'+sel(0)+sel(1)+'<label for="es2">Team 2</label>'+sel(2)+sel(3)+'<div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="button" class="btn pri grow" data-act="esave">'+(dlg.src==='next'?'Send to court':'Save match')+'</button></div></div></div>'}
   else if(dlg){const m=dlg.kind==='court'?S.courts[dlg.i]:S.log.find(x=>x.id===dlg.id);
     if(m){const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
-      d='<div class="ov"><form class="card" id="scf"><h2>Final score</h2><div class="row"><label class="grow" for="sa">'+nm(m.a)+'<input type="number" id="sa" inputmode="numeric" min="0" max="99" value="'+(m.sa!=null?m.sa:'')+'"></label><label class="grow" for="sb">'+nm(m.b)+'<input type="number" id="sb" inputmode="numeric" min="0" max="99" value="'+(m.sb!=null?m.sb:'')+'"></label></div><div class="note" id="scerr"></div><div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="submit" class="btn pri grow">Save result</button></div></form></div>'}
+      if(dlg.w===undefined)dlg.w=m.sa!=null&&m.sb!=null?(m.sa>m.sb?'a':'b'):(dlg.kind==='log'&&m.win)||null;
+      const w=dlg.w,val=(t)=>{const v=t==='a'?m.sa:m.sb;return v!=null?v:(w===t?11:'')};
+      d='<div class="ov"><form class="card" id="scf"><h2>Final score</h2><div class="note">Tap the team that won. Their score starts at 11 and can be changed for a win-by-2 game. Then pick or type the other team\'s score.</div>'
+        +'<div class="row"><button type="button" class="btn grow'+(w==='a'?' pri':'')+'" id="scwa" data-act="scw" data-s="a" aria-pressed="'+(w==='a')+'">'+nm(m.a)+'</button><button type="button" class="btn grow'+(w==='b'?' pri':'')+'" id="scwb" data-act="scw" data-s="b" aria-pressed="'+(w==='b')+'">'+nm(m.b)+'</button></div>'
+        +'<div class="row"><label class="grow" for="sa"><span id="sla">'+(w==='a'?'Winner':w?'Loser':'Team 1')+'</span><input type="number" id="sa" inputmode="numeric" min="0" max="99" value="'+val('a')+'"></label><label class="grow" for="sb"><span id="slb">'+(w==='b'?'Winner':w?'Loser':'Team 2')+'</span><input type="number" id="sb" inputmode="numeric" min="0" max="99" value="'+val('b')+'"></label></div>'
+        +'<div id="scl"'+(w?'':' hidden')+'><div class="note">Loser\'s score</div><div class="row" style="flex-wrap:wrap">'+[0,1,2,3,4,5,6,7,8,9,10].map(n=>'<button type="button" class="btn sm" data-act="scl" data-v="'+n+'" style="flex:1 0 44px">'+n+'</button>').join('')+'</div></div>'
+        +'<div class="note" id="scerr"></div><div class="row"><button type="button" class="btn grow" data-act="closedlg">Cancel</button><button type="submit" class="btn pri grow">Save result</button></div></form></div>'}
     else dlg=null}
   document.getElementById('dlg').innerHTML=d;
   if(d){const f=document.getElementById('sa');if(f)f.focus()}
@@ -835,6 +841,12 @@ document.addEventListener('click',e=>{
   if(a==='dlcard'){if(!cardBlob)return;try{const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=cardName;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Card downloaded.')}catch(err){toast('Could not download here. Press and hold the image to save it.')}return}
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Pikol Nation player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='score'){dlg={kind:'court',i};render();return}
+  if(a==='scw'){if(!dlg)return;const t=el.dataset.s,o=t==='a'?'b':'a',wi=document.getElementById('s'+t),li=document.getElementById('s'+o),prev=dlg.w;dlg.w=t;
+    if(prev&&prev!==t){const x=wi.value;wi.value=li.value;li.value=x}
+    if(wi.value===''||+wi.value<11)wi.value=11;if(li.value!==''&&+li.value>=+wi.value)li.value='';
+    document.getElementById('scw'+t).classList.add('pri');document.getElementById('scw'+o).classList.remove('pri');document.getElementById('scw'+t).setAttribute('aria-pressed','true');document.getElementById('scw'+o).setAttribute('aria-pressed','false');
+    document.getElementById('sl'+t).textContent='Winner';document.getElementById('sl'+o).textContent='Loser';document.getElementById('scl').hidden=false;document.getElementById('scerr').textContent='';if(li.value==='')li.focus();return}
+  if(a==='scl'){if(!dlg||!dlg.w)return;document.getElementById(dlg.w==='a'?'sb':'sa').value=el.dataset.v;document.getElementById('scerr').textContent='';return}
   if(a==='editm'){dlg={kind:'log',id};render();return}
   if(a==='editc'){const c=S.courts[i];if(!c)return;dlg={kind:'edit',src:'court',i,a:[...c.a],b:[...c.b]};render();return}
   if(a==='editl'){const m=S.log.find(x=>x.id===id);if(!m)return;dlg={kind:'edit',src:'log',id,a:[...m.a],b:[...m.b]};render();return}
@@ -921,6 +933,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='scf'){const a=document.getElementById('sa').value,b=document.getElementById('sb').value,sa=parseInt(a,10),sb=parseInt(b,10),er=document.getElementById('scerr');
     if(a===''||b===''||isNaN(sa)||isNaN(sb)||sa<0||sb<0){er.textContent='Enter both scores.';return}
     if(sa===sb){er.textContent='Scores are tied. A match needs a winner.';return}
+    if(dlg.w&&(sa>sb?'a':'b')!==dlg.w){er.textContent='The winning team needs the higher score. Tap the other team if they won.';return}
     if(dlg.kind==='court')record(dlg.i,sa>sb?'a':'b',sa,sb);else{const m=S.log.find(x=>x.id===dlg.id);m.sa=sa;m.sb=sb;m.win=sa>sb?'a':'b'}
     dlg=null;commit()}
 });
