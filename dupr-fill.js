@@ -162,7 +162,7 @@
       return done('Check before submitting', 'These matches did not fill correctly: ' + bad.join(', ') + '. Fix them by hand or reload and try again.' + rows, 'bad');
 
     const after = left.length - batch.length;
-    show('Ready: press Submit Matches', batch.length + ' matches filled for ' + esc(dates.join(', ')) + (locPicked ? ' at ' + esc(locPicked) : '')
+    show('Ready: press Submit Matches', batch.length + (batch.length === 1 ? ' match' : ' matches') + ' filled for ' + esc(dates.join(', ')) + (locPicked ? ' at ' + esc(locPicked) : '')
       + '. Check them, then press <b>Submit Matches</b> at the top. This box marks them as sent once DUPR confirms.'
       + (after ? '<div style="margin-top:6px">' + after + ' more left after this batch.</div>' : '') + rows);
 
