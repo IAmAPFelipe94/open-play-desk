@@ -105,6 +105,7 @@ body.viewing [data-act=editm],body.viewing [data-act=editl],body.viewing [data-a
 .mc-logo{position:relative;text-transform:uppercase;margin-top:calc(var(--u)*1.2);font-size:calc(var(--u)*5.2);line-height:.86;font-style:italic;transform:skewX(-8deg);text-align:center;letter-spacing:.01em;-webkit-text-stroke:calc(var(--u)*.12) #000;filter:drop-shadow(0 calc(var(--u)*.3) 0 #000)}
 .mc-logo b{display:block;font-weight:400;color:#f4f4f4}.mc-logo b+b{color:#f0212c}
 .mc-logo i{position:absolute;right:calc(var(--u)*-5.2);top:calc(var(--u)*-.4);width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);border-radius:50%;background:radial-gradient(circle,#111 16%,transparent 18%) 0 0/34% 34%,#ffe100;border:calc(var(--u)*.2) solid #111;box-shadow:calc(var(--u)*-1.6) calc(var(--u)*1.2) 0 calc(var(--u)*-1.2) #ffe100}
+.mc-win .mc-row{grid-template-columns:1fr}.mc-win .mc-sil{transform:scale(.8);transform-origin:bottom center}.mc-win .mc-court{position:relative;z-index:3}
 .mc-ban{position:relative;margin-top:calc(var(--u)*1.2);animation:slide .6s ease-out}
 .mc-ban::before{content:"";position:absolute;inset:calc(var(--u)*-.7) calc(var(--u)*-2);background:#f0212c;clip-path:polygon(3% 30%,0 8%,12% 14%,30% 0,52% 8%,74% 0,100% 6%,96% 34%,100% 60%,90% 78%,97% 100%,66% 92%,40% 100%,18% 90%,2% 100%,6% 66%,0 48%);transform:translate(calc(var(--u)*.8),calc(var(--u)*.8))}
 .mc-ban span{position:relative;display:block;background:#ffe100;color:#0a0a0a;font-size:calc(var(--u)*7.6);line-height:1;padding:calc(var(--u)*1.1) calc(var(--u)*5);font-style:italic;white-space:nowrap;clip-path:polygon(2% 22%,0 4%,14% 10%,34% 0,58% 6%,80% 0,100% 8%,97% 40%,100% 62%,92% 80%,98% 100%,70% 90%,44% 100%,20% 92%,3% 100%,5% 62%,0 44%)}
@@ -453,6 +454,13 @@ function mcTeam(t,side){const n=t.map(id=>{const p=P(id);return p?p.name:'Remove
 function calloutHTML(i,c){return '<div class="mc"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
   +'<div class="mc-logo"><b>Pikol</b><b>Nation</b><i></i></div><div class="mc-ban"><span>MATCH CALLOUT!</span></div><div class="mc-court">'+cname(i)+'</div>'
   +'<div class="mc-row">'+mcTeam(c.a,'l')+'<div class="mc-vs"><b>VS</b></div>'+mcTeam(c.b,'r')+'</div></div>'}
+/* winner announcement: shown on the venue screen right after a result is saved */
+const mCourt=m=>m.cn||'Court '+m.court,mNames=t=>t.map(id=>{const p=P(id);return p?p.name:'a player'});
+function winHTML(m){const W=m.win==='a'?m.a:m.b,L=m.win==='a'?m.b:m.a,sc=m.sa!=null&&m.sb!=null?Math.max(m.sa,m.sb)+' – '+Math.min(m.sa,m.sb):'';
+  return '<div class="mc mc-win"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
+  +'<div class="mc-logo"><b>Pikol</b><b>Nation</b><i></i></div><div class="mc-ban"><span>WINNERS!</span></div><div class="mc-court">'+esc(mCourt(m))+(sc?' · '+sc:'')+'</div>'
+  +'<div class="mc-row">'+mcTeam(W,'l')+'</div></div>'}
+function winSay(m){const W=m.win==='a'?m.a:m.b;return 'Winners on '+mCourt(m)+'! '+mNames(W).join(' and ')+(m.sa!=null&&m.sb!=null?', '+Math.max(m.sa,m.sb)+' to '+Math.min(m.sa,m.sb):'')+'.'}
 /* ---------- voice callouts ---------- */
 const VOICES=[['orion','Orion (male)'],['zeus','Zeus (male, deep)'],['apollo','Apollo (male)'],['arcas','Arcas (male)'],['thalia','Thalia (female)'],['luna','Luna (female)'],['asteria','Asteria (female)'],['athena','Athena (female)']];
 let VO={on:false},voReady=false;try{VO=JSON.parse(localStorage.getItem(K+'-vo'))||VO}catch(e){}
@@ -472,9 +480,11 @@ function speak(text){
     catch(e){await sayLocal(text)}})();
   return Promise.race([run,cap]);
 }
-function showCall(i,c,done){const el=document.getElementById('callout');el.innerHTML=calloutHTML(i,c);el.hidden=false;
+function showCall(i,c,done){showOv(calloutHTML(i,c),sayText(i,c),S.cdur||16,done)}
+function showWin(m,done){showOv(winHTML(m),winSay(m),Math.min(S.cdur||16,8),done)}
+function showOv(html,text,secs,done){const el=document.getElementById('callout');el.innerHTML=html;el.hidden=false;
   let open=true;const close=()=>{if(!open)return;open=false;el.hidden=true;el.innerHTML='';el.onclick=null;try{if(aud)aud.pause();speechSynthesis.cancel()}catch(e){}done&&done()};
-  el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,(S.cdur||16)*1000)),speak(sayText(i,c))]).then(close)}
+  el.onclick=close;Promise.all([new Promise(r=>setTimeout(r,secs*1000)),speak(text)]).then(close)}
 /* ---------- player cards and awards ---------- */
 const SHF='Anton,Impact,"Arial Narrow",sans-serif',BDF='Barlow,system-ui,sans-serif';
 function fitText(x,t,max,size,font,min){let s=size;const lo=min||18;for(;;){x.font=font.replace('%',s);if(x.measureText(t).width<=max||s<=lo)break;s-=2}return s}
@@ -631,7 +641,7 @@ function vCourts(){
     +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button><button class="btn" data-act="reshuf"'+(nx?'':' disabled')+' aria-label="Reshuffle the next match">Reshuffle</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   S.courts.forEach((c,i)=>{
     if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -761,20 +771,25 @@ function setScreen(v){
   if(v)watch();else if(unsub){unsub();unsub=null;live=false}
   render();window.scrollTo(0,0);
 }
-let prevSig=null,callQ=[],calling=false,z=.7;
+let prevSig=null,prevLen=null,prevRc=null,callQ=[],calling=false,z=.7;
 try{const v=parseFloat(localStorage.getItem(K+'-z'));if(v>=.4&&v<=1.5)z=v}catch(e){}
 function applyZ(){if(document.documentElement)document.documentElement.style.setProperty('--z',z)}
 applyZ();
 const sigOf=c=>c?c.a.concat(c.b).join(','):'';
 function checkCalls(){
-  const sig=S.courts.map(sigOf);
+  const sig=S.courts.map(sigOf),n=S.log.length;
+  if(prevLen!==null&&n===prevLen+1&&!LIVE&&S.wina!==false){const m=S.log[n-1];if(m&&m.win)callQ.push({w:m.id,t:Date.now()})}
+  prevLen=n;
+  const rc=S.recall||null,rn=rc?rc.n:0;if(prevRc!==null&&rn!==prevRc&&rc&&Date.now()-rc.t<60000&&S.courts[rc.i]){callQ=callQ.filter(q=>q.w||q.i!==rc.i);callQ.push({i:rc.i,x:sigOf(S.courts[rc.i]),t:Date.now()})}
+  prevRc=rn;
   if(prevSig)sig.forEach((x,i)=>{if(x&&x!==prevSig[i]){callQ=callQ.filter(q=>q.i!==i);callQ.push({i,x,t:Date.now()})}});
   prevSig=sig;nextCall();
 }
 function nextCall(){
   if(calling||!screen)return;
-  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&sigOf(S.courts[q.i])===q.x)break}
+  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x))break}
   if(!q)return;
+  if(q.w){calling=true;showWin(S.log.find(m=>m.id===q.w),()=>{calling=false;nextCall()});return}
   calling=true;showCall(q.i,S.courts[q.i],()=>{calling=false;nextCall()});
 }
 function render(){
@@ -863,6 +878,7 @@ document.addEventListener('click',e=>{
   if(a==='dlcard'){if(!cardBlob)return;try{const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=cardName;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Card downloaded.')}catch(err){toast('Could not download here. Press and hold the image to save it.')}return}
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Pikol Nation player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='reshuf'){reshuffle();return}
+  if(a==='recall'){if(!S.courts[i])return;S.recall={i,n:((S.recall&&S.recall.n)||0)+1,t:Date.now()};commit();toast('Calling '+cnameRaw(i)+' again on the venue screen.');return}
   if(a==='score'){dlg={kind:'court',i};render();return}
   if(a==='scw'){if(!dlg)return;const t=el.dataset.s,o=t==='a'?'b':'a',wi=document.getElementById('s'+t),li=document.getElementById('s'+o),prev=dlg.w;dlg.w=t;
     if(prev&&prev!==t){const x=wi.value;wi.value=li.value;li.value=x}
