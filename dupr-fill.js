@@ -162,9 +162,39 @@
       return done('Check before submitting', 'These matches did not fill correctly: ' + bad.join(', ') + '. Fix them by hand or reload and try again.' + rows, 'bad');
 
     const after = left.length - batch.length;
-    show('Ready: press Submit Matches', batch.length + (batch.length === 1 ? ' match' : ' matches') + ' filled for ' + esc(dates.join(', ')) + (locPicked ? ' at ' + esc(locPicked) : '')
-      + '. Check them, then press <b>Submit Matches</b> at the top. This box marks them as sent once DUPR confirms.'
-      + (after ? '<div style="margin-top:6px">' + after + ' more left after this batch.</div>' : '') + rows);
+    const what = batch.length + (batch.length === 1 ? ' match' : ' matches') + ' filled for ' + esc(dates.join(', ')) + (locPicked ? ' at ' + esc(locPicked) : '');
+    const more = after ? '<div style="margin-top:6px">' + after + ' more left after this batch.</div>' : '';
+    const metaOk = dates.length === 1 && (!queue.loc || locPicked);
+    if (C.auto !== false && metaOk) {
+      // Everything checked out: count down, then press Submit Matches and confirm, unless stopped.
+      let stop = false;
+      for (let s = 3; s > 0 && !stop; s--) {
+        show('Submitting in ' + s + '…', what + '. Everything checked out.<div style="margin-top:8px"><button id="opd-stop" style="background:#ffe100;color:#000;border:0;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer">Stop</button></div>' + more + rows);
+        box.querySelector('#opd-stop').onclick = () => { stop = true; };
+        await W(1000);
+      }
+      if (stop) {
+        show('Stopped: check, then press Submit Matches', what + '. Nothing was submitted. Fix anything that looks wrong, then press <b>Submit Matches</b> yourself. This box still marks them as sent once DUPR confirms.' + more + rows);
+      } else {
+        show('Submitting…', what + '.' + rows);
+        const sub = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'Submit Matches');
+        if (sub) {
+          window.scrollTo(0, 0);
+          sub.click();
+          let confirm = null;
+          for (let t = 0; t < 20 && !confirm; t++) { await W(250); confirm = [...document.querySelectorAll('button')].filter(e => e.textContent.trim() === (C.dry ? 'Cancel' : 'Submit')).pop(); }
+          if (confirm) confirm.click();
+          if (C.dry) return done('Dry run', 'Reached DUPR\'s Submit dialog and pressed Cancel. Nothing was submitted.', 'ok');
+          if (!confirm) show('Press Submit in DUPR\'s box', 'DUPR\'s confirm box did not respond. Press <b>Submit</b> yourself.' + rows);
+        } else {
+          show('Press Submit Matches', what + '. I could not find the Submit Matches button, so press it yourself.' + more + rows);
+        }
+      }
+    } else {
+      show('Ready: press Submit Matches', what
+        + '. Check them, then press <b>Submit Matches</b> at the top. This box marks them as sent once DUPR confirms.'
+        + (metaOk ? '' : '<div style="margin-top:6px;color:#ffe100">Check the date and location on Match 1 before submitting.</div>') + more + rows);
+    }
 
     // ---------- wait for DUPR's answer, then mark sent ----------
     const t0 = Date.now();
