@@ -30,8 +30,16 @@
 
   try {
     if (!C.u || !C.k) return done('Bookmark is out of date', 'Make the bookmark again from the DUPR tab in Open Play Desk.', 'bad');
+    // On the club page (where DUPR lands after a submit), open Matches → Add Matches ourselves.
+    if (/\/clubs\/\d+\/?$/.test(location.pathname)) {
+      show('Opening Add Matches…', '');
+      const byText = t => [...document.querySelectorAll('button,a,div,span')].find(e => e.textContent.trim() === t && e.children.length === 0);
+      for (let t = 0; t < 20 && !byText('Add Matches'); t++) { const tab = byText('Matches'); if (tab) tab.click(); await W(500); }
+      const add = byText('Add Matches');
+      if (add) { (add.closest('button,a') || add).click(); for (let t = 0; t < 30 && !/\/match\/new/.test(location.pathname); t++) await W(300); await W(1500); }
+    }
     if (!/\/clubs\/\d+\/match\/new/.test(location.pathname))
-      return done('Open the Add Matches page first', 'On DUPR go to Clubs → your club → Matches → Add Matches, then tap the bookmark again.', 'bad');
+      return done('Open your club first', 'On DUPR go to Clubs → your club (or straight to Matches → Add Matches), then tap the bookmark again.', 'bad');
 
     const api = (method, path, body) => fetch(C.u + path, {
       method, headers: { 'x-desk-key': C.k, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
