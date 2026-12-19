@@ -437,10 +437,22 @@ function csvData(){
   const H=['matchType','event','date'];['A1','A2','B1','B2'].forEach(k=>H.push('player'+k,'player'+k+'DuprId','player'+k+'ExternalId'));
   for(let g=1;g<=5;g++)H.push('teamAGame'+g,'teamBGame'+g);H.push('location','scoreType');
   const q=v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const rows=ok.map(m=>{const r=['D',S.name,m.d];[...m.a,...m.b].forEach(id=>{const p=P(id);r.push(p.name,p.duprId,'')});r.push(m.sa,m.sb,'','','','','','','','',S.loc||'',S.stype);return r});
-  const text=(S.nohdr?[]:[H]).concat(rows).map(r=>r.map(q).join(',')).join('\n');
+  const rows=ok.map(m=>{const r=['D',S.name,m.d];[...m.a,...m.b].forEach(id=>{const p=P(id);r.push(p.name,p.duprId,'PN-'+p.duprId)});r.push(m.sa,m.sb,'','','','','','','','',S.loc||'',S.stype);return r});
+  const text=(S.nohdr?[]:[H]).concat(rows).map(r=>r.map(q).join(',')).join('\n')+(rows.length?'\n':'');
   return {ok,bad,text};
 }
+
+/* ---------- Fill DUPR bookmark: the desk keeps the session's DUPR-ready matches in the Worker ---------- */
+let dQT=null,dLast='',dState=null;
+const duprOn=()=>!LIVE&&!S.sample&&S.dupr&&CF.url&&CF.key;
+function duprPayload(){if(!S.qid)S.qid='q'+Date.now().toString(36);
+  const ms=csvData().ok.map(m=>({id:m.id,d:m.d,a:m.a.map(id=>P(id).name),b:m.b.map(id=>P(id).name),sa:m.sa,sb:m.sb}));
+  return {sid:S.qid,event:S.name,loc:S.loc||'',matches:ms}}
+function duprPush(now){if(!duprOn())return;clearTimeout(dQT);dQT=setTimeout(async()=>{const b=duprPayload(),sig=JSON.stringify(b);if(sig===dLast&&!now)return;
+  try{await cf('PUT','/dupr',b);dLast=sig}catch(e){}},now?0:1500)}
+async function duprCheck(){if(!duprOn())return;try{await duprPush(true);await new Promise(r=>setTimeout(r,400));const r=await cf('GET','/dupr?sid='+S.qid);dState={sent:r.sent||[],at:Date.now()};render()}catch(e){toast('Could not reach the database.')}}
+function duprBookmark(){const cfg=JSON.stringify({u:CF.url,k:CF.key});
+  return 'javascript:(()=>{window.__OPD='+cfg+';var s=document.createElement(\'script\');s.src=\'https://iamapfelipe94.github.io/open-play-desk/dupr-fill.js?\'+Date.now();document.body.appendChild(s)})()'}
 
 /* ---------- views ---------- */
 const stars=n=>'<span class="st" title="'+esc(LV[n][0])+' (about '+LV[n][1]+' DUPR)">'+'★'.repeat(n)+'</span>';
@@ -743,7 +755,16 @@ function vDupr(){
     +'<label class="chk" for="hdr"><input type="checkbox" id="hdr" data-ch="hdr"'+(S.nohdr?'':' checked')+'> Include the column header row</label>'
     +'<label for="csv">CSV, one row per match, 27 columns<textarea id="csv" readonly>'+esc(c.text)+'</textarea></label>'
     +'<div class="row"><button class="btn pri grow" data-act="dl"'+(c.ok.length?'':' disabled')+'>Download CSV</button><button class="btn grow" data-act="copy"'+(c.ok.length?'':' disabled')+'>Copy CSV</button></div></div>';
-  h+='<div class="card"><h2>Upload to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. This desk does not send anything to DUPR itself. The current session is kept in this browser. Wrapped-up sessions are listed under Past sessions on the Results tab.</div></div>';
+  if(!db){const ready=c.ok.length,sent=dState?c.ok.filter(m=>dState.sent.includes(m.id)).length:null;
+    h+='<div class="card"><h2>Send to DUPR (Fill DUPR bookmark)</h2>';
+    if(!CF.url||!CF.key)h+='<div class="note">Set up the database under Saved players on the Players tab first. The bookmark reads this session\'s matches from it.</div>';
+    else if(!S.dupr)h+='<div class="note">Turn on DUPR Mode in Session settings so scores are collected.</div>';
+    else{h+='<div class="row"><span class="pill ok">'+ready+' ready</span>'+(sent==null?'':'<span class="pill">'+sent+' sent</span><span class="pill">'+(ready-sent)+' to send</span>')+'<button class="btn sm" data-act="dchk">Check sent</button></div>'
+      +'<div class="note"><b>Set up once (on a computer):</b> drag this button to your bookmarks bar.</div>'
+      +'<div class="row"><a class="btn pri" id="dbm" href="'+esc(duprBookmark())+'" draggable="true" title="Drag me to your bookmarks bar">Fill DUPR</a></div>'
+      +'<div class="note"><b>Each time:</b><br>1. Log in to DUPR, open your club, then Matches, then Add Matches.<br>2. Tap the Fill DUPR bookmark. It fills up to 10 matches: event, location, date, players and scores.<br>3. Check them and press Submit Matches. Once DUPR says they were submitted, they are marked as sent here.<br>4. Back to Add Matches and tap the bookmark again for the next 10.<br><br>Location: the bookmark types the Location below into DUPR\'s search and picks the first suggestion. Player names must match their DUPR names exactly. The bookmark holds your desk key, so keep it on your own browser only.</div>'}
+    h+='</div>'}
+  h+='<div class="card"><h2>Upload a CSV to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. The current session is kept in this browser. Wrapped-up sessions are listed under Past sessions on the Results tab.</div></div>';
   return h;
 }
 function vScreen(){
@@ -826,7 +847,7 @@ let tt;function toast(m){const t=document.getElementById('toast');t.textContent=
 /* ---------- saving ---------- */
 let db=null,dl=null,saving=false,dirty=false,st;
 function setSync(ok){const e=document.getElementById('sync');e.textContent=ok?'Saved':'Saved on this device';e.className='pill ok'}
-function commit(){if(LIVE){render();return}if(S.format==='club')clubAssign();touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);render()}
+function commit(){if(LIVE){render();return}if(S.format==='club')clubAssign();touched=true;S.at=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(st);st=setTimeout(flush,700);duprPush();render()}
 async function flush(){
   if(!db||saving||!dirty)return;saving=true;dirty=false;
   try{await db.doc('sessions/current').set({state:JSON.stringify(S),at:S.at});setSync(true)}catch(e){setSync(false)}
@@ -895,6 +916,7 @@ document.addEventListener('click',e=>{
     else if(d.src==='log'){const m=S.log.find(x=>x.id===d.id);if(m){m.a=d.a;m.b=d.b}}
     else{const k=d.to!=null&&!S.courts[d.to]?d.to:S.courts.findIndex(c=>!c);if(k<0)return toast('No court is open.');if(d.a.concat(d.b).some(x=>onCourt(x)||!P(x)||!P(x).in))return toast('One of these players is no longer waiting. Pick again.');S.courts[k]={a:d.a,b:d.b}}
     dlg=null;commit();return}
+  if(a==='dchk'){duprCheck();return}
   if(a==='copy'){const t=csvData().text;navigator.clipboard.writeText(t).then(()=>toast('CSV copied.'),()=>{document.getElementById('csv').select();toast('Could not copy. The CSV is selected, copy it by hand.')});return}
   if(a==='dl'){saveText(csvName(S.name,LIVE&&S.log.length&&S.log[S.log.length-1].d||today()),csvData().text);return}
   if(a==='fill'){if(!fill(i))toast('No match can be formed yet.')}
