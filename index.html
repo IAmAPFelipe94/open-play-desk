@@ -369,10 +369,10 @@ function pick(w){
     if(mix){const pw=(p,x)=>!key?3:F==='club'?(key(p)===key(x)?4:0):(key(p)!==key(x)?4:0),sc=p=>g.reduce((t,x)=>t+pw(p,x)*(mix.pt[pk(p.id,x.id)]||0)+(mix.tg[pk(p.id,x.id)]||0),0),ec={},eg=p=>!balOn()?0:ec[p.id]!==undefined?ec[p.id]:(ec[p.id]=effG(p,mix.m));
       /* best four: the longest-waiting players are fixed; among those tied for the last seats, try every combination and keep the one whose best team split repeats the fewest partners and opponents */
       if(!key&&g.length===1&&!mate(a)){const cand=pools[0].map((p,i)=>({p,i})).sort((x,y)=>eg(x.p)-eg(y.p)||x.i-y.i).map(x=>x.p);
-        if(cand.length>=3){const cut=eg(cand[2]),must=cand.filter(p=>eg(p)<cut),tied=cand.filter(p=>eg(p)===cut).slice(0,12),need=3-must.length;
+        if(cand.length>=3){const cut=eg(cand[2]),hard=!!S.mixh&&balOn(),must=hard?[]:cand.filter(p=>eg(p)<cut),tied=(hard?cand.filter(p=>eg(p)<=cut+1):cand.filter(p=>eg(p)===cut)).slice(0,12),need=3-must.length;
           if(tied.length>need&&!must.concat(tied).some(p=>mate(p))){const wp=F==='social'?100:30,wo=F==='social'?10:4,ws=F==='social'?0:25,P2=(x,y)=>mix.pt[pk(x.id,y.id)]||0,O2=(x,y)=>(mix.tg[pk(x.id,y.id)]||0)-P2(x,y);
             const cost=m=>{let b=Infinity;for(const [i,j,k,l] of [[0,1,2,3],[0,2,1,3],[0,3,1,2]]){const A=[m[i],m[j]],B=[m[k],m[l]];if(bl.length&&bl.includes(sig(A.map(x=>x.id),B.map(x=>x.id))))continue;const pa=P2(A[0],A[1]),pb=P2(B[0],B[1]);let c=wp*(pa*pa+pb*pb)+ws*Math.abs(A[0].skill+A[1].skill-B[0].skill-B[1].skill);A.forEach(x=>B.forEach(y=>{const n=O2(x,y);c+=wo*n*n}));if(c<b)b=c}return b};
-            let best=null;const rec=(st,ch)=>{if(ch.length===need){const c=cost([a].concat(must,ch));if(!best||c<best.c)best={c,ch:ch.slice()};return}for(let i=st;i<tied.length;i++){ch.push(tied[i]);rec(i+1,ch);ch.pop()}};rec(0,[]);
+            let best=null;const rec=(st,ch)=>{if(ch.length===need){const c=cost([a].concat(must,ch))+(hard?ch.reduce((t,p)=>t+6*Math.max(0,eg(p)-cut)+2*(cut-eg(p)>0?0:0),0)+ch.reduce((t,p)=>t+3*(eg(p)-eg(cand[0])),0):0);if(!best||c<best.c)best={c,ch:ch.slice()};return}for(let i=st;i<tied.length;i++){ch.push(tied[i]);rec(i+1,ch);ch.pop()}};rec(0,[]);
             if(best&&best.c<Infinity)g.push(...must,...best.ch)}}}
       /* one seat at a time: among the players who have waited equally, take whoever has shared a court least with those already picked */
       for(const pl of pools){const left=pl.filter(p=>!g.includes(p));
@@ -643,6 +643,7 @@ function vCourts(){
     +'<label for="cdur">Match callout stays on screen for<select id="cdur" data-ch="cdur">'+[8,12,16,20,25,30].map(n=>'<option value="'+n+'"'+(n===(S.cdur||16)?' selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="balg"><input type="checkbox" id="balg" data-ch="bal"'+(balOn()?' checked':'')+'> Balance games (players with fewer games go first)</label>'
+    +'<label class="chk" for="mixh"><input type="checkbox" id="mixh" data-ch="mixh"'+(S.mixh?' checked':'')+'> Mix harder (avoid repeat partners and foursomes, even if someone waits one extra game)</label>'
     +'<label for="arr">Check-ins<select id="arr" data-ch="arr"><option value="early"'+(S.arr!=='level'?' selected':'')+'>Early birds first: late arrivals go to the back</option><option value="level"'+(S.arr==='level'?' selected':'')+'>Everyone equal: late arrivals join level with the group</option></select></label>'
     +'<div class="note">'+(S.arr!=='level'?'Someone who checks in late waits behind everyone already waiting. When game counts are tied, whoever checked in earlier goes first, all session.':'Someone who checks in late is treated as level with the lowest game count and takes turns with everyone else. Ties go to whoever has waited longest.')+(balOn()?'':' This needs Balance games switched on.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
@@ -956,6 +957,7 @@ document.addEventListener('change',e=>{
   else if(c==='pteam'){const p=P(el.dataset.id);if(p){p.team=el.value==='b'?'b':'a';const l=lk(p.id);if(l)P(l).team=p.team}}
   else if(c==='dupr')S.dupr=el.checked;
   else if(c==='bal')S.bal=el.checked;
+  else if(c==='mixh')S.mixh=el.checked;
   else if(c==='arr')S.arr=el.value;
   else if(c==='stype')S.stype=el.value;
   else if(c==='hdr')S.nohdr=!el.checked;
