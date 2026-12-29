@@ -691,11 +691,11 @@ function vCourts(){
 function vQueue(){
   const st=stats(),w=waiting();
   let h='<div class="card"><h2>Waiting ('+w.length+')</h2>'+(w.length?'':'<div class="note">Nobody is waiting.</div>');
-  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+(lk(p.id)?', locked with '+esc(P(lk(p.id)).name):'')+(S.format==='club'?', '+esc(gname(grp(p))):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'</div>'});
+  w.forEach((p,i)=>{const s=st[p.id];h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(p.name)+' '+stars(p.skill)+'</div><div class="meta">'+s.g+' game'+(s.g===1?'':'s')+(s.g?', '+Math.round(s.rate*100)+'% wins':'')+(p.last?', last '+(p.last==='W'?'won':'lost'):'')+(lk(p.id)?', locked with '+esc(P(lk(p.id)).name):'')+(S.format==='club'?', '+esc(gname(grp(p))):'')+'</div></div>'+(i?'<button class="btn sm" data-act="front" data-id="'+p.id+'">To front</button>':'')+'<button class="btn sm" data-act="toggle" data-id="'+p.id+'" aria-label="Check out '+esc(p.name)+'">Check out</button></div>'});
   h+='</div>';
   const on=S.players.filter(p=>onCourt(p.id)),out=S.players.filter(p=>!p.in);
   h+='<div class="card"><h2>On court ('+on.length+')</h2><div class="note">'+(on.map(p=>esc(p.name)).join(', ')||'No matches in play.')+'</div></div>';
-  if(out.length)h+='<div class="card"><h2>Checked out ('+out.length+')</h2><div class="note">'+out.map(p=>esc(p.name)).join(', ')+'</div></div>';
+  if(out.length)h+='<div class="card"><h2>Checked out ('+out.length+')</h2>'+out.map(p=>'<div class="li"><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span><button class="btn sm" data-act="toggle" data-id="'+p.id+'" aria-label="Check '+esc(p.name)+' back in">Check in</button></div>').join('')+'</div>';
   return h;
 }
 let sugI=-1;
