@@ -106,6 +106,7 @@ body.viewing [data-act=editm],body.viewing [data-act=editl],body.viewing [data-a
 .mc-logo b{display:block;font-weight:400;color:#f4f4f4}.mc-logo b+b{color:var(--accent)}
 .mc-logo i{position:absolute;right:calc(var(--u)*-5.2);top:calc(var(--u)*-.4);width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);border-radius:50%;background:radial-gradient(circle,#111 16%,transparent 18%) 0 0/34% 34%,var(--ball);border:calc(var(--u)*.2) solid #111;box-shadow:calc(var(--u)*-1.6) calc(var(--u)*1.2) 0 calc(var(--u)*-1.2) var(--ball)}
 .mc-win .mc-row{grid-template-columns:1fr}.mc-win .mc-sil{transform:scale(.8);transform-origin:bottom center}.mc-win .mc-court{position:relative;z-index:3}
+.mc-ev{position:relative;z-index:3;margin-top:calc(var(--u)*3);max-width:86%;text-align:center;color:#fff;font-style:italic;text-transform:uppercase;font-size:calc(var(--u)*7);line-height:1.02;text-shadow:0 calc(var(--u)*.4) calc(var(--u)*1.6) rgba(0,0,0,.8);animation:slide .8s ease-out}.mc-wel .mc-court{margin-top:calc(var(--u)*2.6);font-size:calc(var(--u)*4.4)}
 .mc-ban{position:relative;margin-top:calc(var(--u)*1.2);animation:slide .6s ease-out}
 .mc-ban::before{content:"";position:absolute;inset:calc(var(--u)*-.7) calc(var(--u)*-2);background:var(--accent);clip-path:polygon(3% 30%,0 8%,12% 14%,30% 0,52% 8%,74% 0,100% 6%,96% 34%,100% 60%,90% 78%,97% 100%,66% 92%,40% 100%,18% 90%,2% 100%,6% 66%,0 48%);transform:translate(calc(var(--u)*.8),calc(var(--u)*.8))}
 .mc-ban span{position:relative;display:block;background:var(--ball);color:#0a0a0a;font-size:calc(var(--u)*7.6);line-height:1;padding:calc(var(--u)*1.1) calc(var(--u)*5);font-style:italic;white-space:nowrap;clip-path:polygon(2% 22%,0 4%,14% 10%,34% 0,58% 6%,80% 0,100% 8%,97% 40%,100% 62%,92% 80%,98% 100%,70% 90%,44% 100%,20% 92%,3% 100%,5% 62%,0 44%)}
@@ -500,6 +501,11 @@ function winHTML(m){const W=m.win==='a'?m.a:m.b,L=m.win==='a'?m.b:m.a,sc=m.sa!=n
   +mcLogo()+'<div class="mc-ban"><span>WINNERS!</span></div><div class="mc-court">'+esc(mCourt(m))+(sc?' · '+sc:'')+'</div>'
   +'<div class="mc-row">'+mcTeam(W,'l')+'</div></div>'}
 function winSay(m){const W=m.win==='a'?m.a:m.b;return 'Winners on '+mCourt(m)+'! '+mNames(W).join(' and ')+(m.sa!=null&&m.sb!=null?', '+Math.max(m.sa,m.sb)+' to '+Math.min(m.sa,m.sb):'')+'.'}
+/* event start announcement */
+function welHTML(){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
+  +mcLogo()+'<div class="mc-ban"><span>WELCOME!</span></div><div class="mc-ev">'+esc(S.name)+'</div><div class="mc-court">Let the games begin</div></div>'}
+function welSay(){return 'Welcome to '+S.name+'! Let the games begin!'}
+function showWel(done){showOv(welHTML(),welSay(),Math.min(S.cdur||16,10),done)}
 /* ---------- voice callouts ---------- */
 const VOICES=[['orion','Orion (male)'],['zeus','Zeus (male, deep)'],['apollo','Apollo (male)'],['arcas','Arcas (male)'],['thalia','Thalia (female)'],['luna','Luna (female)'],['asteria','Asteria (female)'],['athena','Athena (female)']];
 let VO={on:false},voReady=false;try{VO=JSON.parse(localStorage.getItem(K+'-vo'))||VO}catch(e){}
@@ -677,7 +683,7 @@ function vCourts(){
     +'<div class="note">'+(S.arr!=='level'?'Someone who checks in late waits behind everyone already waiting. When game counts are tied, whoever checked in earlier goes first, all session.':'Someone who checks in late is treated as level with the lowest game count and takes turns with everyone else. Ties go to whoever has waited longest.')+(balOn()?'':' This needs Balance games switched on.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
-  h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button></div>';
+  h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button><button class="btn grow" data-act="wel">Announce event start</button></div>';
   const w=waiting(),un=upNext(),nx=un&&un.t,open=S.courts.some(c=>!c),canFill=S.courts.some((c,i)=>!c&&nextMatch(i));
   h+='<div class="card next"><h2>Up next'+(S.format==='rr'?' · Round '+((S.rnd||0)+(S.courts.some(c=>c)?0:1)):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b)+rrMore():'<div class="note">'+(whyNone(w)||(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.'))+'</div>')
     +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button><button class="btn" data-act="reshuf"'+(nx?'':' disabled')+' aria-label="Reshuffle the next match">Reshuffle</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
@@ -822,7 +828,7 @@ function setScreen(v){
   if(v)watch();else if(unsub){unsub();unsub=null;live=false}
   render();window.scrollTo(0,0);
 }
-let prevSig=null,prevLen=null,prevRc=null,callQ=[],calling=false,z=.7;
+let prevSig=null,prevLen=null,prevRc=null,prevWl=null,callQ=[],calling=false,z=.7;
 try{const v=parseFloat(localStorage.getItem(K+'-z'));if(v>=.4&&v<=1.5)z=v}catch(e){}
 function applyZ(){if(document.documentElement)document.documentElement.style.setProperty('--z',z)}
 applyZ();
@@ -833,13 +839,16 @@ function checkCalls(){
   prevLen=n;
   const rc=S.recall||null,rn=rc?rc.n:0;if(prevRc!==null&&rn!==prevRc&&rc&&Date.now()-rc.t<60000&&S.courts[rc.i]){callQ=callQ.filter(q=>q.w||q.i!==rc.i);callQ.push({i:rc.i,x:sigOf(S.courts[rc.i]),t:Date.now()})}
   prevRc=rn;
+  const wl=S.wel||null,wn=wl?wl.n:0;if(prevWl!==null&&wn!==prevWl&&wl&&Date.now()-wl.t<60000){callQ=callQ.filter(q=>!q.e);callQ.unshift({e:1,t:Date.now()})}
+  prevWl=wn;
   if(prevSig)sig.forEach((x,i)=>{if(x&&x!==prevSig[i]){callQ=callQ.filter(q=>q.i!==i);callQ.push({i,x,t:Date.now()})}});
   prevSig=sig;nextCall();
 }
 function nextCall(){
   if(calling||!screen)return;
-  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x))break}
+  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
   if(!q)return;
+  if(q.e){calling=true;showWel(()=>{calling=false;nextCall()});return}
   if(q.w){calling=true;showWin(S.log.find(m=>m.id===q.w),()=>{calling=false;nextCall()});return}
   calling=true;showCall(q.i,S.courts[q.i],()=>{calling=false;nextCall()});
 }
@@ -929,6 +938,7 @@ document.addEventListener('click',e=>{
   if(a==='dlcard'){if(!cardBlob)return;try{const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=cardName;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Card downloaded.')}catch(err){toast('Could not download here. Press and hold the image to save it.')}return}
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:club().name+' player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='reshuf'){reshuffle();return}
+  if(a==='wel'){S.wel={n:((S.wel&&S.wel.n)||0)+1,t:Date.now()};commit();toast('Welcome announcement sent to the venue screen.');return}
   if(a==='recall'){if(!S.courts[i])return;S.recall={i,n:((S.recall&&S.recall.n)||0)+1,t:Date.now()};commit();toast('Calling '+cnameRaw(i)+' again on the venue screen.');return}
   if(a==='score'){dlg={kind:'court',i};render();return}
   if(a==='scw'){if(!dlg)return;const t=el.dataset.s,o=t==='a'?'b':'a',wi=document.getElementById('s'+t),li=document.getElementById('s'+o),prev=dlg.w;dlg.w=t;
