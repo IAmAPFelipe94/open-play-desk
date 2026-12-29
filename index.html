@@ -514,8 +514,11 @@ const cnameRaw=i=>(S.cnames&&S.cnames[i])||'Court '+(i+1);
 function sayText(i,c){const nm=t=>t.map(id=>{const p=P(id);return p?p.name:'a player'}).join(' and ');
   return 'Match callout! '+cnameRaw(i)+'. '+nm(c.a)+', versus, '+nm(c.b)+'. Please head to '+cnameRaw(i)+'.'}
 function sayLocal(text){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.rate=.95;u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
+/* spoken text only: ALL-CAPS words confuse the voice, and "Nation" was being misread */
+const SAYKEEP=/^(DUPR|ITSA|DCSBCI|II|III|IV|VI|VII|VIII|IX|XI)$/;
+function sayFix(t){return String(t).replace(/\b[A-Z][A-Z']{2,}\b/g,w=>SAYKEEP.test(w)?w:w[0]+w.slice(1).toLowerCase()).replace(/\bnation(s?)\b/gi,'Nayshun$1')}
 function speak(text){
-  if(!VO.on)return Promise.resolve();
+  if(!VO.on)return Promise.resolve();text=sayFix(text);
   const cap=new Promise(res=>setTimeout(res,25000));
   const run=(async()=>{
     try{if(!(CF.url&&CF.key&&aud))throw 0;
