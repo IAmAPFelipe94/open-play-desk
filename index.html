@@ -153,6 +153,7 @@ body.screen{padding-bottom:0}
 body.screen header,body.screen nav{display:none}
 body.screen main{max-width:none;padding:16px}
 .stitle{font-size:calc(clamp(30px,4.5vw,56px)*var(--z,1));line-height:1.05;overflow-wrap:anywhere}
+.lwide{grid-column:1/-1}.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230px*var(--z,1)),1fr));gap:0 28px;align-items:start}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300px*var(--z,1)),1fr));gap:14px;align-items:start}
 body.screen .card h2{font-size:calc(clamp(24px,3vw,40px)*var(--z,1))}
 body.screen .cn{font-size:calc(clamp(28px,4vw,48px)*var(--z,1))}
@@ -889,11 +890,23 @@ function vDupr(){
   h+='<div class="card"><h2>Upload a CSV to DUPR</h2><div class="note">1. On a computer, log in to DUPR and open your club.<br>2. Matches, then Add Matches, then Import Matches via CSV.<br>3. Select this CSV and upload. Its columns follow the official DUPR import template.<br><br>Every player needs a DUPR account and should be a member of your club. The current session is kept in this browser. Wrapped-up sessions are listed under Past sessions on the Results tab.</div></div>';
   return h;
 }
+function vsLadder(){const T=TL(),act=ladActive(),r=S.lr&&!!S.lr.t===T?S.lr:null,pl=act?{g:r.g,sit:r.sit}:ladPlan(),home=ladHome(pl.g.length),st=act?ladStats(r.n,T):{},mv={},L=S[LA()]||[];
+  if(r&&!act)(r.res||[]).forEach(x=>{mv[x.id]=x.mv});
+  const ar=id=>mv[id]?' <span aria-hidden="true">'+(mv[id]==='u'?'▲':'▼')+'</span>':'',v=(x,k)=>x.s?x.s[k]:0;
+  const row=(id,pts)=>'<div class="li"><span class="pos">'+(L.indexOf(id)+1)+'</span><span class="grow nm">'+esc(lname(id))+ar(id)+'</span>'+(pts==null?'':'<span>'+pts+' pts</span>')+'</div>';
+  let h='<div class="card lwide"><h2>'+(T?'Team ladder':'Ladder')+' · '+(act?'Round '+r.n:'Next round '+((S.lrn||0)+1))+'</h2>'+(pl.g.length?'<div class="lgrid">':'<div class="openc">'+(T?'Waiting for two teams':'Waiting for four players')+'</div>');
+  pl.g.forEach((g,gi)=>{h+='<div><div class="lvh">'+(home?cname(gi):'Group '+(gi+1))+'</div>'
+    +g.map((id,i)=>({id,i,s:st[id]})).sort((x,y)=>act?(v(y,'p')-v(x,'p')||v(y,'d')-v(x,'d')||x.i-y.i):0).map(x=>row(x.id,act?v(x,'p'):null)).join('')+'</div>'});
+  if(pl.sit.length)h+='<div><div class="lvh">Sitting out</div>'+pl.sit.map(id=>row(id,null)).join('')+'</div>';
+  if(pl.g.length)h+='</div>';
+  if(pl.g.length>1)h+='<div class="note">Numbers are ladder positions. Most points on each court moves up, fewest points moves down.</div>';
+  return h+'</div>'}
 function vScreen(){
   const w=waiting(),un=upNext(),nx=un&&un.t,lvs=[...new Set(S.players.map(p=>p.skill))].sort().reverse().map(n=>[n,rankBy(n)]).filter(g=>g[1].length);
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
   S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+tmr(c)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
-  h+='<div class="card next"><h2>Up next'+(nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">Waiting for four players</div>')+'</div>';
+  h+='<div class="card next"><h2>Up next'+(ladOn()?' · Ladder round '+(ladActive()?S.lr.n:(S.lrn||0)+1):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">'+(ladActive()?'Round '+S.lr.n+' in play':'Waiting for four players')+'</div>')+'</div>';
+  if(ladOn())return h+vsLadder()+'</div>';
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
   w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
   if(w.length>12)h+='<div class="note">+'+(w.length-12)+' more waiting</div>';
