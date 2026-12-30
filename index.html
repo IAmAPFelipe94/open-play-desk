@@ -153,7 +153,7 @@ body.screen{padding-bottom:0}
 body.screen header,body.screen nav{display:none}
 body.screen main{max-width:none;padding:16px}
 .stitle{font-size:calc(clamp(30px,4.5vw,56px)*var(--z,1));line-height:1.05;overflow-wrap:anywhere}
-.lwide{margin-top:14px}body.screen .tm span{overflow-wrap:break-word}body.screen .tm .st{display:inline;font-size:.55em;letter-spacing:1px;white-space:nowrap;vertical-align:middle}body.screen .sgrid>.card{container-type:inline-size}@container (max-width:380px){body.screen .vs{grid-template-columns:1fr;gap:4px}body.screen .vsx{text-align:center;line-height:1}}.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230px*var(--z,1)),1fr));gap:0 28px;align-items:start}
+.pcard.tall img{max-height:62vh;width:auto;max-width:100%;display:block;margin:0 auto}.lwide{margin-top:14px}body.screen .tm span{overflow-wrap:break-word}body.screen .tm .st{display:inline;font-size:.55em;letter-spacing:1px;white-space:nowrap;vertical-align:middle}body.screen .sgrid>.card{container-type:inline-size}@container (max-width:380px){body.screen .vs{grid-template-columns:1fr;gap:4px}body.screen .vsx{text-align:center;line-height:1}}.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230px*var(--z,1)),1fr));gap:0 28px;align-items:start}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300px*var(--z,1)),1fr));gap:14px;align-items:start}
 body.screen .card h2{font-size:calc(clamp(24px,3vw,40px)*var(--z,1))}
 body.screen .cn{font-size:calc(clamp(28px,4vw,48px)*var(--z,1))}
@@ -775,8 +775,39 @@ function awardCard(a,A){const ex=[['HIGHLIGHT',a.hl]];let also=[];
 const slug=t=>t.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase();
 let cardBlob=null,cardName='';
 const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
-async function showImg(c,name,label){if(!c)return;cardName=name;cardBlob=await toBlob(c);
-  document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="'+esc(label)+'"><img src="'+c.toDataURL('image/png')+'" alt="'+esc(label)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
+async function showImg(c,name,label,cls){if(!c)return;cardName=name;cardBlob=await toBlob(c);
+  document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard'+(cls?' '+cls:'')+'" role="dialog" aria-label="'+esc(label)+'"><img src="'+c.toDataURL('image/png')+'" alt="'+esc(label)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
+/* rankings as one tall image, following the filter chosen on the Results tab */
+async function drawRanks(){
+  try{if(document.fonts)await Promise.all([document.fonts.load('400 100px Anton'),document.fonts.load('700 40px Barlow'),document.fonts.load('600 20px Barlow')])}catch(e){}
+  const any=S.log.some(m=>m.sa!=null),lv=[...new Set(S.players.map(p=>p.skill))].sort(),lab=n=>'★'.repeat(n)+'  '+LV[n][0].toUpperCase();
+  const secs=(rf===-1?[...lv].reverse().map(n=>[lab(n),rankBy(n)]):[[rf>0?lab(rf):'EVERYONE',ranking()]]).filter(g=>g[1].length);if(!secs.length)return null;
+  const RH=58,top=392,H=top+secs.reduce((s,g)=>s+92+g[1].length*RH+30,0)+118,c=document.createElement('canvas');c.width=1080;c.height=H;const x=c.getContext('2d'),cb=club();
+  x.fillStyle='#08080a';x.fillRect(0,0,1080,H);
+  const g=x.createRadialGradient(140,300,40,140,300,900);g.addColorStop(0,hexA(cb.accent,.50));g.addColorStop(.55,hexA(cb.accent,.10));g.addColorStop(1,hexA(cb.accent,0));x.fillStyle=g;x.fillRect(0,0,1080,Math.min(H,1300));
+  x.fillStyle=hexA(cb.accent,.55);for(let yy=0;yy<420;yy+=18)for(let xx=620;xx<1080;xx+=18){const k=Math.max(0,1-Math.hypot(1080-xx,yy)/520);if(k>0){x.beginPath();x.arc(xx,yy,5*k,0,7);x.fill()}}
+  if(cb.img&&cb.img.complete&&cb.img.naturalWidth){x.drawImage(cb.img,64,64,92,92)}else{x.fillStyle=cb.ball;x.beginPath();x.arc(110,110,40,0,7);x.fill();x.fillStyle='#111';[[96,96],[124,96],[110,112],[94,126],[126,126]].forEach(([a,b])=>{x.beginPath();x.arc(a,b,6,0,7);x.fill()})}
+  x.textBaseline='alphabetic';x.textAlign='left';x.font='italic 400 44px '+SHF;x.fillStyle='#f4f4f4';{const A=cb.a.toUpperCase(),B=cb.b.toUpperCase();x.fillText(A,172,112);const pw=x.measureText(A+' ').width;x.fillStyle=cb.accent;x.fillText(B,172+pw,112)}
+  x.fillStyle='#d0d0d6';x.font='600 22px '+BDF;x.fillText('Open Play',174,146);
+  x.fillStyle=cb.ball;x.font='700 26px '+BDF;spaced(x,'★  SESSION RANKINGS',70,212,9);
+  x.fillStyle='#fff';x.font='italic 400 112px '+SHF;x.fillText('RANKINGS',66,344);
+  x.fillStyle=cb.ball;x.shadowColor=cb.ball;x.shadowBlur=18;x.fillRect(70,358,86,6);x.shadowBlur=0;
+  const cols=any?[[760,'W–L'],[890,'WIN %'],[1000,'+/−']]:[[860,'W–L'],[1000,'WIN %']],maxN=cols[0][0]-110-150,medal=['#ffc81a','#c9ccd4','#d9803d'];let y=top;
+  secs.forEach(([name,rows])=>{
+    x.textAlign='left';x.fillStyle=cb.ball;x.font='700 28px '+BDF;x.fillText(name,70,y+36);
+    x.fillStyle='#a6a6ae';x.font='600 15px '+BDF;spaced(x,'#',88,y+72,3);spaced(x,'PLAYER',150,y+72,3);x.textAlign='right';cols.forEach(([cx,l])=>x.fillText(l,cx,y+72));x.textAlign='left';
+    x.fillStyle='rgba(255,255,255,.22)';x.fillRect(70,y+82,940,1);
+    rows.forEach((r,k)=>{const ry=y+92+k*RH,my=ry+(RH-6)/2;if(k%2===0){x.fillStyle='rgba(255,255,255,.05)';rr(x,58,ry,964,RH-6,10);x.fill()}
+      x.textAlign='center';if(r.rank<=3){x.fillStyle=medal[r.rank-1];x.beginPath();x.arc(96,my,19,0,7);x.fill();x.fillStyle='#111';x.font='700 21px '+BDF;x.fillText(String(r.rank),96,my+8)}else{x.fillStyle='#a6a6ae';x.font='700 24px '+BDF;x.fillText(String(r.rank),96,my+9)}
+      x.textAlign='left';x.fillStyle='#fff';x.font='700 30px '+BDF;let nm=r.p.name;while(x.measureText(nm).width>maxN&&nm.length>4)nm=nm.slice(0,-2).trimEnd()+'…';x.fillText(nm,150,my+11);
+      x.textAlign='right';x.font='700 26px '+BDF;const d=r.pf-r.pa,v=[r.w+'–'+(r.g-r.w),Math.round(r.rate*100)+'%',(d>0?'+':'')+d];
+      cols.forEach(([cx],j)=>{x.fillStyle=j===2?cb.ball:'#fff';x.fillText(v[j],cx,my+10)});x.textAlign='left'});
+    y+=92+rows.length*RH+30});
+  x.fillStyle='rgba(255,255,255,.22)';x.fillRect(70,H-98,940,1);
+  x.fillStyle='#fff';x.font='700 20px '+BDF;spaced(x,cb.name.toUpperCase()+' OPEN PLAY',70,H-60,4);
+  x.fillStyle='#a6a6ae';x.textAlign='right';const ft=(S.name+'  ·  '+today()).toUpperCase();fitText(x,ft,480,17,'600 %px '+BDF,11);x.fillText(ft,1010,H-60);x.textAlign='left';
+  return c}
+async function showRanks(){const c=await drawRanks();if(!c)return toast('Rankings appear after the first result.');showImg(c,cslug()+'-rankings'+(rf>0?'-'+slug(LV[rf][0]):'')+'.png','Session rankings','tall')}
 async function showCard(id){if(!P(id))return;const a=playerAward(id);showImg(await drawAward(a),cslug()+'-'+slug(a.title)+'-'+slug(pname(id))+'.png',(a.title==='PLAYER CARD'?'Player card':a.title+' card')+' for '+pname(id))}
 async function showAward(k){const A=awardData();if(k==='podium'){if(!A.podium.length)return;return showImg(await drawPodium(A),cslug()+'-top-'+A.podium.length+'.png','Session podium')}
   const a=A.list.find(q=>q.k===k);if(a)showImg(await drawAward(awardCard(a,A)),cslug()+'-'+slug(a.title)+'.png',a.title+' award')}
@@ -933,7 +964,7 @@ function vResults(){
   else{const rows=ranking();
     if(!rows.length)h+='<div class="note">Rankings appear after the first result.</div>';
     else h+=tbl(rows)+'<div class="note">Ranked by wins, then exact win rate, then strength of opponents. Exact ties share a rank.</div>'}
-  h+='</div>'+vAwards()+vWrap()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
+  h+=(S.log.length?'<button class="btn" data-act="rankimg">Download rankings as an image</button>':'')+'</div>'+vAwards()+vWrap()+'<div class="card"><h2>Match log ('+S.log.length+')</h2>'+(S.log.length?'':'<div class="note">No results yet.</div>');
   [...S.log].reverse().forEach(m=>{const nm=t=>t.map(id=>{const p=P(id);return esc(p?p.name:'removed')}).join(' & ');
     h+='<div class="li" style="flex-wrap:wrap"><div class="grow" style="flex-basis:100%"><div class="nm">'+(m.win==='a'?'<u>'+nm(m.a)+'</u>':nm(m.a))+' vs '+(m.win==='b'?'<u>'+nm(m.b)+'</u>':nm(m.b))+'</div><div class="meta">'+mcourt(m)+', '+(m.sa!=null?m.sa+'–'+m.sb:'no score')+'. Winner underlined.</div></div>'
       +'<button class="btn sm" data-act="editm" data-id="'+m.id+'">'+(m.sa!=null?'Edit score':'Add score')+'</button>'+'<button class="btn sm" data-act="editl" data-id="'+m.id+'">Edit players</button>'+(m.sa==null?'<button class="btn sm" data-act="swapw" data-id="'+m.id+'">Swap winner</button>':'')
@@ -1110,6 +1141,7 @@ document.addEventListener('click',e=>{
   if(a==='hopen'){hOpen(id);return}
   if(a==='hdel'){hDel(id);return}
   if(a==='card'){showCard(id);return}
+  if(a==='rankimg'){showRanks();return}
   if(a==='award'){showAward(el.dataset.k);return}
   if(a==='allawards'){allAwards(el.dataset.m);return}
   if(a==='closecard'){if(e.target.closest('.pcard')&&el.classList.contains('ov'))return;document.getElementById('dlg').innerHTML='';cardBlob=null;return}
