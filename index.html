@@ -593,6 +593,12 @@ function welHTML(){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></di
 function tupHTML(i,wn){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
   +mcLogo()+'<div class="mc-ban"><span>'+(wn?'1 MINUTE LEFT!':'TIME IS UP!')+'</span></div><div class="mc-ev">'+esc(cname(i))+'</div><div class="mc-court">'+(wn?'Time is almost up':'Last rally, then report score')+'</div></div>'}
 function showTup(i,done,wn){showOv(tupHTML(i,wn),wn?'One minute left on '+cname(i)+'.':'Time is up on '+cname(i)+'. Finish the rally, then report your score.',wn?4:7,done)}
+/* time check: says whatever is on a court's timer right now */
+const durSay=x=>{x=Math.max(0,Math.floor(x));const m=Math.floor(x/60),s=x%60,a=[];if(m)a.push(m+' minute'+(m===1?'':'s'));if(s||!m)a.push(s+' second'+(s===1?'':'s'));return a.join(' ')};
+function showTime(i,done){const c=S.courts[i];if(!c||!c.st)return done&&done();const lim=(S.tlim||0)*60,s=(Date.now()-c.st)/1000,left=lim-s;
+  const lab=lim?(left>0?mmss(left)+' LEFT':mmss(-left)+' OVER'):mmss(s)+' PLAYED';
+  const say=lim?(left>0?cname(i)+' has '+durSay(left)+' left.':cname(i)+' is '+durSay(-left)+' over the time limit.'):cname(i)+' has played for '+durSay(s)+'.';
+  showOv('<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'+mcLogo()+'<div class="mc-ban"><span>TIME CHECK</span></div><div class="mc-ev">'+esc(cname(i))+'</div><div class="mc-court">'+lab+'</div></div>',say,5,done)}
 function welSay(){return 'Welcome to '+S.name+'! Let the games begin!'}
 function showWel(done){showOv(welHTML(),welSay(),Math.min(S.cdur||16,10),done)}
 /* ---------- voice callouts ---------- */
@@ -777,14 +783,14 @@ function vCourts(){
     +'<div class="note">'+(S.arr!=='level'?'Someone who checks in late waits behind everyone already waiting. When game counts are tied, whoever checked in earlier goes first, all session.':'Someone who checks in late is treated as level with the lowest game count and takes turns with everyone else. Ties go to whoever has waited longest.')+(balOn()?'':' This needs Balance games switched on.')+'</div>'
     +'<label class="chk" for="duprm"><input type="checkbox" id="duprm" data-ch="dupr"'+(S.dupr?' checked':'')+'> DUPR Mode (ask for the score after every match)</label>'
     +'<button class="btn" data-act="fresh" data-confirm="Tap again to erase this session">Start fresh</button></details>';
-  h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button><button class="btn grow" data-act="wel">Announce event start</button></div>';
+  h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button><button class="btn grow" data-act="wel">Announce event start</button><button class="btn grow" data-act="tsay" data-i="-1">Announce time on all courts</button></div>';
   const w=waiting(),un=upNext(),nx=un&&un.t,open=S.courts.some(c=>!c),canFill=S.courts.some((c,i)=>!c&&nextMatch(i));
   h+='<div class="card next"><h2>Up next'+(ladOn()?' · Ladder round '+(ladActive()?S.lr.n:(S.lrn||0)+1):S.format==='rr'?' · Round '+((S.rnd||0)+(S.courts.some(c=>c)?0:1)):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b)+rrMore()+ladMore():'<div class="note">'+(whyNone(w)||(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.'))+'</div>')
     +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(ladOn()&&!ladActive()?'Start ladder round '+((S.lrn||0)+1):S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button><button class="btn" data-act="reshuf"'+(nx&&!ladOn()?'':' disabled')+' aria-label="Reshuffle the next match">Reshuffle</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   h+=vLadder();
   S.courts.forEach((c,i)=>{
     if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+' '+tmr(c)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)+'<div class="banner tup" data-st="'+(c.st||0)+'" style="margin-top:10px" hidden>Time is up. Enter the score as it stands.</div>'
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+' '+tmr(c)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="tsay" data-i="'+i+'" aria-label="Announce the time on '+cname(i)+'">Announce time</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)+'<div class="banner tup" data-st="'+(c.st||0)+'" style="margin-top:10px" hidden>Time is up. Enter the score as it stands.</div>'
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -935,7 +941,7 @@ function setScreen(v){
   if(v)watch();else if(unsub){unsub();unsub=null;live=false}
   render();window.scrollTo(0,0);
 }
-let prevSig=null,prevLen=null,prevRc=null,prevWl=null,callQ=[],calling=false,z=.7;
+let prevSig=null,prevLen=null,prevRc=null,prevWl=null,prevTc=null,callQ=[],calling=false,z=.7;
 try{const v=parseFloat(localStorage.getItem(K+'-z'));if(v>=.4&&v<=1.5)z=v}catch(e){}
 function applyZ(){if(document.documentElement)document.documentElement.style.setProperty('--z',z)}
 applyZ();
@@ -948,12 +954,15 @@ function checkCalls(){
   prevRc=rn;
   const wl=S.wel||null,wn=wl?wl.n:0;if(prevWl!==null&&wn!==prevWl&&wl&&Date.now()-wl.t<60000){callQ=callQ.filter(q=>!q.e);callQ.unshift({e:1,t:Date.now()})}
   prevWl=wn;
+  const tc=S.tcall||null,tn=tc?tc.n:0;if(prevTc!==null&&tn!==prevTc&&tc&&Date.now()-tc.t<60000){callQ=callQ.filter(q=>!q.ta);S.courts.forEach((c,k)=>{if(c&&c.st&&(tc.i<0||tc.i===k))callQ.push({tu:k,st:c.st,ta:1,t:Date.now()})})}
+  prevTc=tn;
   if(prevSig)sig.forEach((x,i)=>{if(x&&x!==prevSig[i]){callQ=callQ.filter(q=>q.i!==i);callQ.push({i,x,t:Date.now()})}});
   prevSig=sig;nextCall();
 }
 function nextCall(){
   if(calling||!screen)return;
   let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.tu!=null?!!(S.courts[q.tu]&&S.courts[q.tu].st===q.st):q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
+  if(q&&q.ta){calling=true;showTime(q.tu,()=>{calling=false;nextCall()});return}
   if(q&&q.tu!=null){calling=true;showTup(q.tu,()=>{calling=false;nextCall()},q.wn);return}
   if(!q)return;
   if(q.e){calling=true;showWel(()=>{calling=false;nextCall()});return}
@@ -1047,6 +1056,7 @@ document.addEventListener('click',e=>{
   if(a==='sharecard'){if(!cardBlob)return;try{const fl=new File([cardBlob],cardName,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:club().name+' player card'}).catch(()=>{})}else toast('Sharing is not available on this device. Use Download.')}catch(err){toast('Sharing is not available on this device. Use Download.')}return}
   if(a==='reshuf'){reshuffle();return}
   if(a==='wel'){S.wel={n:((S.wel&&S.wel.n)||0)+1,t:Date.now()};commit();toast('Welcome announcement sent to the venue screen.');return}
+  if(a==='tsay'){if(i>=0&&!S.courts[i])return;if(!S.courts.some(c=>c&&c.st))return toast('No game is on court yet.');S.tcall={i:i>=0?i:-1,n:((S.tcall&&S.tcall.n)||0)+1,t:Date.now()};commit();toast('Time check sent to the venue screen.');return}
   if(a==='recall'){if(!S.courts[i])return;S.recall={i,n:((S.recall&&S.recall.n)||0)+1,t:Date.now()};commit();toast('Calling '+cnameRaw(i)+' again on the venue screen.');return}
   if(a==='score'){dlg={kind:'court',i};render();return}
   if(a==='scw'){if(!dlg)return;const t=el.dataset.s,o=t==='a'?'b':'a',wi=document.getElementById('s'+t),li=document.getElementById('s'+o),prev=dlg.w;dlg.w=t;
