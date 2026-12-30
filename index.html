@@ -766,6 +766,12 @@ function playerAward(id){const A=awardData(),r=A.rows.find(q=>q.p.id===id)||{g:0
     if(a.ids.length===1){if(a.k==='iron')ex.push(['RECORD',r.w+'W–'+(r.g-r.w)+'L']);else ex.push(['GAMES',String(r.g)]);if(r.rank)ex.push(['RANK','#'+r.rank+' of '+A.rows.length])}
     return {k:'player',title:a.title,ids:a.ids,stats:ex,tag:a.tag||'●',tagText:'AWARD',also:also.length?'ALSO  '+also.join('  ·  '):''}}
   return {k:'player',title:'PLAYER CARD',ids:[id],stats:stt,tag:r.rank===1&&r.g?'★':'●',tagText:r.rank===1&&r.g?'SESSION LEADER':'AWARD'}}
+/* session award cards and the bulk download use the same full card as a player's own card */
+function awardCard(a,A){const ex=[['HIGHLIGHT',a.hl]];let also=[];
+  if(a.ids.length===1){const id=a.ids[0],r=A.rows.find(q=>q.p.id===id)||{g:0,w:0,rank:0};
+    if(a.k==='iron')ex.push(['RECORD',r.w+'W–'+(r.g-r.w)+'L']);else ex.push(['GAMES',String(r.g)]);if(r.rank)ex.push(['RANK','#'+r.rank+' of '+A.rows.length]);
+    also=A.list.filter(x=>x!==a&&x.ids.includes(id)).map(x=>x.title)}
+  return {k:a.k,title:a.title,ids:a.ids,stats:ex,tag:a.tag||'●',tagText:'AWARD',also:also.length?'ALSO  '+also.join('  ·  '):''}}
 const slug=t=>t.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase();
 let cardBlob=null,cardName='';
 const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
@@ -773,10 +779,10 @@ async function showImg(c,name,label){if(!c)return;cardName=name;cardBlob=await t
   document.getElementById('dlg').innerHTML='<div class="ov" data-act="closecard"><div class="card pcard" role="dialog" aria-label="'+esc(label)+'"><img src="'+c.toDataURL('image/png')+'" alt="'+esc(label)+'"><div class="row"><button class="btn grow" data-act="closecard">Close</button><button class="btn grow" data-act="dlcard">Download</button><button class="btn pri grow" data-act="sharecard">Share</button></div><div class="note">On a phone you can also press and hold the image to save it.</div></div></div>'}
 async function showCard(id){if(!P(id))return;const a=playerAward(id);showImg(await drawAward(a),cslug()+'-'+slug(a.title)+'-'+slug(pname(id))+'.png',(a.title==='PLAYER CARD'?'Player card':a.title+' card')+' for '+pname(id))}
 async function showAward(k){const A=awardData();if(k==='podium'){if(!A.podium.length)return;return showImg(await drawPodium(A),cslug()+'-top-'+A.podium.length+'.png','Session podium')}
-  const a=A.list.find(q=>q.k===k);if(a)showImg(await drawAward(a),cslug()+'-'+slug(a.title)+'.png',a.title+' award')}
+  const a=A.list.find(q=>q.k===k);if(a)showImg(await drawAward(awardCard(a,A)),cslug()+'-'+slug(a.title)+'.png',a.title+' award')}
 async function allAwards(){const A=awardData(),files=[];toast('Making the award cards…');
   if(A.podium.length)files.push(new File([await toBlob(await drawPodium(A))],cslug()+'-01-top-'+A.podium.length+'.png',{type:'image/png'}));
-  let n=2;for(const a of A.list)files.push(new File([await toBlob(await drawAward(a))],cslug()+'-'+String(n++).padStart(2,'0')+'-'+slug(a.title)+'.png',{type:'image/png'}));
+  let n=2;for(const a of A.list)files.push(new File([await toBlob(await drawAward(awardCard(a,A)))],cslug()+'-'+String(n++).padStart(2,'0')+'-'+slug(a.title)+'.png',{type:'image/png'}));
   if(!files.length)return toast('No awards yet.');
   try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:club().name+' session awards'});return}}catch(e){if(e&&e.name==='AbortError')return}
   for(const f of files){const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=f.name;document.body.appendChild(l);l.click();l.remove();await new Promise(r=>setTimeout(r,350));URL.revokeObjectURL(u)}
