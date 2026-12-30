@@ -153,7 +153,7 @@ body.screen{padding-bottom:0}
 body.screen header,body.screen nav{display:none}
 body.screen main{max-width:none;padding:16px}
 .stitle{font-size:calc(clamp(30px,4.5vw,56px)*var(--z,1));line-height:1.05;overflow-wrap:anywhere}
-.lwide{grid-column:1/-1}.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230px*var(--z,1)),1fr));gap:0 28px;align-items:start}
+.lwide{margin-top:14px}body.screen .tm span{overflow-wrap:break-word}body.screen .tm .st{display:inline;font-size:.55em;letter-spacing:1px;white-space:nowrap;vertical-align:middle}body.screen .sgrid>.card{container-type:inline-size}@container (max-width:380px){body.screen .vs{grid-template-columns:1fr;gap:4px}body.screen .vsx{text-align:center;line-height:1}}.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(230px*var(--z,1)),1fr));gap:0 28px;align-items:start}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(300px*var(--z,1)),1fr));gap:14px;align-items:start}
 body.screen .card h2{font-size:calc(clamp(24px,3vw,40px)*var(--z,1))}
 body.screen .cn{font-size:calc(clamp(28px,4vw,48px)*var(--z,1))}
@@ -920,7 +920,7 @@ function vScreen(){
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
   S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+tmr(c)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next'+(ladOn()?' · Ladder round '+(ladActive()?S.lr.n:(S.lrn||0)+1):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">'+(ladActive()?'Round '+S.lr.n+' in play':'Waiting for four players')+'</div>')+'</div>';
-  if(ladOn())return h+vsLadder()+'</div>';
+  if(ladOn())return h+'</div>'+vsLadder();
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
   w.slice(0,12).forEach((p,i)=>{h+='<div class="li"><span class="pos">'+(i+1)+'</span><span class="grow nm">'+esc(p.name)+' '+stars(p.skill)+'</span></div>'});
   if(w.length>12)h+='<div class="note">+'+(w.length-12)+' more waiting</div>';
