@@ -544,7 +544,11 @@ function duprBookmark(auto){const cfg=JSON.stringify({u:CF.url,k:CF.key,auto:aut
 /* ---------- match timer: counts up from when the match was sent to court ---------- */
 const mmss=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 const tmr=c=>c&&c.st?'<span class="mtm" data-st="'+c.st+'" role="timer" aria-label="Match time"></span>':'';
-function tick(){const lim=(S&&S.tlim||0)*60;document.querySelectorAll('.mtm').forEach(e=>{const s=(Date.now()-(+e.dataset.st))/1000;e.textContent=mmss(s);e.classList.toggle('over',!!lim&&s>=lim)})}
+const tuDone={};
+function tick(){const lim=(S&&S.tlim||0)*60,now=Date.now();
+  document.querySelectorAll('.mtm').forEach(e=>{const s=(now-(+e.dataset.st))/1000,over=!!lim&&s>=lim;e.textContent=lim?(over?'+'+mmss(s-lim):mmss(lim-s+.999)):mmss(s);e.classList.toggle('over',over);e.setAttribute('aria-label',lim?(over?'Over the time limit by':'Time left'):'Match time')});
+  document.querySelectorAll('.tup').forEach(e=>{e.hidden=!(lim&&(now-(+e.dataset.st))/1000>=lim)});
+  if(lim&&screen&&!LIVE)S.courts.forEach((c,i)=>{if(!c||!c.st)return;const s=(now-c.st)/1000,k=i+':'+c.st;if(s>=lim&&s<lim+20&&!tuDone[k]){tuDone[k]=1;callQ.push({tu:i,st:c.st,t:now});nextCall()}})}
 setInterval(tick,1000);
 
 /* ---------- club branding: switch in Session settings ---------- */
@@ -585,6 +589,9 @@ function winSay(m){const W=m.win==='a'?m.a:m.b;return 'Winners on '+mCourt(m)+'!
 /* event start announcement */
 function welHTML(){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
   +mcLogo()+'<div class="mc-ban"><span>WELCOME!</span></div><div class="mc-ev">'+esc(S.name)+'</div><div class="mc-court">Let the games begin</div></div>'}
+function tupHTML(i){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
+  +mcLogo()+'<div class="mc-ban"><span>TIME IS UP!</span></div><div class="mc-ev">'+esc(cname(i))+'</div><div class="mc-court">Last rally, then report score</div></div>'}
+function showTup(i,done){showOv(tupHTML(i),'Time is up on '+cname(i)+'. Finish the rally, then report your score.',7,done)}
 function welSay(){return 'Welcome to '+S.name+'! Let the games begin!'}
 function showWel(done){showOv(welHTML(),welSay(),Math.min(S.cdur||16,10),done)}
 /* ---------- voice callouts ---------- */
@@ -760,7 +767,7 @@ function vCourts(){
     +S.courts.map((c,i)=>'<div class="row"><label class="grow" for="cn'+i+'">Court '+(i+1)+' name<input type="text" id="cn'+i+'" data-ch="cname" data-i="'+i+'" maxlength="24" placeholder="Court '+(i+1)+'" value="'+esc((S.cnames&&S.cnames[i])||'')+'"></label><label class="grow" for="cs'+i+'">Skill level<select id="cs'+i+'" data-ch="cskill" data-i="'+i+'"><option value="0">Any skill</option>'+lvOpts(cskill(i))+'</select></label></div>').join('')
     +(()=>{if(!cskAny())return '';if(S.courts.some((c,i)=>!cskill(i)))return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting. Courts set to Any skill take everyone.</div>';const cov=new Set();S.courts.forEach((c,i)=>{const L=cskill(i);[L-1,L,L+1].forEach(v=>cov.add(v))}),miss={};S.players.filter(p=>p.in&&!cov.has(p.skill)).forEach(p=>{miss[p.skill]=(miss[p.skill]||0)+1});const ks=Object.keys(miss);return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting.'+(ks.length?' <b>No court is set for: '+ks.map(k=>LV[k][0]+' ('+miss[k]+')').join(', ')+'.</b> They will not be matched until a court is set near their level or to Any skill.':'')+'</div>'})()
     +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
-    +'<label for="tlim">Match timer alert (the timer on a court turns yellow after this long)<select id="tlim" data-ch="tlim">'+[0,8,10,12,15,20,25].map(n=>'<option value="'+n+'"'+(n===(S.tlim||0)?' selected':'')+'>'+(n?n+' minutes':'Off')+'</option>').join('')+'</select></label>'
+    +'<label for="tlim">Game time limit (each court counts down, and the venue screen announces when time is up)<select id="tlim" data-ch="tlim">'+[0,8,10,12,15,20,25].map(n=>'<option value="'+n+'"'+(n===(S.tlim||0)?' selected':'')+'>'+(n?n+' minutes':'No limit')+'</option>').join('')+'</select></label>'
     +'<label for="cdur">Match callout stays on screen for<select id="cdur" data-ch="cdur">'+[8,12,16,20,25,30].map(n=>'<option value="'+n+'"'+(n===(S.cdur||16)?' selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="balg"><input type="checkbox" id="balg" data-ch="bal"'+(balOn()?' checked':'')+'> Balance games (players with fewer games go first)</label>'
@@ -776,7 +783,7 @@ function vCourts(){
   h+=vLadder();
   S.courts.forEach((c,i)=>{
     if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
-    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+' '+tmr(c)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)
+    h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+' '+tmr(c)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)+'<div class="banner tup" data-st="'+(c.st||0)+'" style="margin-top:10px" hidden>Time is up. Enter the score as it stands.</div>'
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
   return h;
@@ -945,7 +952,8 @@ function checkCalls(){
 }
 function nextCall(){
   if(calling||!screen)return;
-  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
+  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.tu!=null?!!(S.courts[q.tu]&&S.courts[q.tu].st===q.st):q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
+  if(q&&q.tu!=null){calling=true;showTup(q.tu,()=>{calling=false;nextCall()});return}
   if(!q)return;
   if(q.e){calling=true;showWel(()=>{calling=false;nextCall()});return}
   if(q.w){calling=true;showWin(S.log.find(m=>m.id===q.w),()=>{calling=false;nextCall()});return}
