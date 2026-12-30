@@ -189,7 +189,7 @@ const FM={balanced:['Balanced','Next four in the queue, split into the fairest t
   king:['King/Queen of the Court','Winners move up a court and losers move down. Court 1 is the top court. New players start on the last court.'],
   club:['Club Wars','Two groups compete. Every match is two players from one group against two from the other.'],
   ladder:['Ladder League','Players are ranked on a ladder and grouped four or five to a court by rank, with the top players on the first court. Each group plays a round robin where everyone partners with everyone. Points won decide who moves up or down a court for the next round. Locked partners are not used.'],
-  tladder:['Team Ladder (locked partners)','Locked partners are ranked on a ladder as teams and grouped three or four teams to a court by rank. Every team plays two games a round. Points won decide which team moves up or down a court. Players with no locked partner sit out.'],
+  tladder:['Team Ladder (winners up, losers down)','Locked partners play as teams. Teams are drawn at random onto the courts. After every round the winners move up one court and the losers move down one. Winners on the first court stay there. Extra teams wait and come in at the last court. Players with no locked partner sit out.'],
   rr:['Round Robin','Plays in rounds. Each round fills every court at once and gives everyone new partners and opponents. Locked partners stay together.']};
 const K='openplay-desk-v1', TABS=[['courts','Courts'],['queue','Queue'],['players','Players'],['results','Results'],['dupr','DUPR']];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -420,11 +420,11 @@ const lskill=k=>{const m=lmem(k).map(P);return m.reduce((s,p)=>s+((p&&p.skill)||
 const lin=k=>lmem(k).every(id=>{const p=P(id);return p&&p.in}),lfree=k=>lin(k)&&!lmem(k).some(onCourt);
 const lunits=()=>TL()?S.players.filter(p=>{const l=lk(p.id);return l&&p.id<l}).map(p=>[p.id,lk(p.id)].sort().join('+')):S.players.map(p=>p.id);
 function ladGet(){try{const a=JSON.parse(localStorage.getItem(ladKey())||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
-function ladSync(){const A=LA(),U=lunits();S[A]=(S[A]||[]).filter(k=>U.includes(k));const miss=U.filter(k=>!S[A].includes(k));if(!miss.length)return;
+function ladSync(){const A=LA(),U=lunits();S[A]=(S[A]||[]).filter(k=>U.includes(k));const miss=U.filter(k=>!S[A].includes(k));if(!miss.length)return;if(TL()){miss.forEach(k=>S[A].push(k));return}
   const st=ladGet().map(rkey),rk=k=>{const i=st.indexOf(rkey(lsname(k)));return i<0?1e9:i};
   miss.map((k,i)=>({k,i,r:rk(k)})).sort((x,y)=>x.r-y.r||lskill(y.k)-lskill(x.k)||x.i-y.i).forEach(x=>{
     const j=x.r>=1e9?-1:S[A].findIndex(k=>rk(k)>x.r);if(j<0)S[A].push(x.k);else S[A].splice(j,0,x.k)})}
-function ladStore(){if(LIVE||S.sample||!ladOn()||!S[LA()]||!S[LA()].length)return;
+function ladStore(){if(LIVE||S.sample||!ladOn()||TL()||!S[LA()]||!S[LA()].length)return;
   const cur=S[LA()].map(lsname),set=new Set(cur.map(rkey)),old=ladGet();let k=0;
   const out=old.map(n=>set.has(rkey(n))?cur[k++]:n).filter(n=>n!=null).concat(cur.slice(k)),j=JSON.stringify(out);
   try{if(localStorage.getItem(ladKey())!==j)localStorage.setItem(ladKey(),j)}catch(e){}}
@@ -432,6 +432,7 @@ const ladActive=()=>!!(ladOn()&&S.lr&&!S.lr.done&&!!S.lr.t===TL());
 const LT4=[[0,3,1,2],[0,2,1,3],[0,1,2,3]],LT5=[[0,3,1,2],[4,2,0,1],[3,1,4,0],[2,0,3,4],[1,4,2,3]];
 const LTT={2:[[0,1]],3:[[1,2],[0,2],[0,1]],4:[[0,2],[1,3],[0,3],[1,2]]};
 function ladPlan(){ladSync();const T=TL(),el=S[LA()].filter(lfree),n=el.length,sz=[];
+  if(T){const m=Math.min(S.courts.length,Math.floor(n/2)),gs=[];for(let i=0;i<m;i++)gs.push([el[2*i],el[2*i+1]]);return {g:gs,q:gs.map((g,i)=>({g:i,k:0,a:lmem(g[0]),b:lmem(g[1])})),sit:el.slice(2*m)}}
   if(T){const g=Math.floor(n/3),r=n-3*g;if(n===2)sz.push(2);else if(g){for(let i=0;i<g;i++)sz.push(3);if(r===1)sz[g-1]=4;else if(r===2){if(g>=2){sz[g-1]=4;sz[g-2]=4}else sz.push(2)}}}
   else{const g=Math.floor(n/4),f=Math.min(g,n-4*g);for(let i=0;i<g;i++)sz.push(i>=g-f?5:4)}
   if(!sz.length)return {g:[],q:[],sit:[]};
@@ -442,7 +443,7 @@ function ladPlan(){ladSync();const T=TL(),el=S[LA()].filter(lfree),n=el.length,s
     if(T){const t=(LTT[m.length]||[])[k];if(t)q.push({g:gi,k,a:lmem(m[t[0]]),b:lmem(m[t[1]])})}
     else{const t=(m.length===5?LT5:LT4)[k];if(t)q.push({g:gi,k,a:[m[t[0]],m[t[1]]],b:[m[t[2]],m[t[3]]]})}});
   return {g:gs,q,sit}}
-function ladStart(){const pl=ladPlan();if(!pl.g.length)return false;S.lrn=(S.lrn||0)+1;S.lr={n:S.lrn,g:pl.g,q:pl.q,sit:pl.sit,tot:pl.q.length,t:TL()?1:0};
+function ladStart(){if(TL()&&!S.tgo&&!S.tdrawn)tlDraw();const pl=ladPlan();if(!pl.g.length)return false;if(TL())S.tgo=1;S.lrn=(S.lrn||0)+1;S.lr={n:S.lrn,g:pl.g,q:pl.q,sit:pl.sit,tot:pl.q.length,t:TL()?1:0};
   if(!S.lsit)S.lsit={};pl.sit.forEach(k=>{S.lsit[k]=(S.lsit[k]||0)+1});return true}
 const ladHome=n=>n<=S.courts.length;
 const ladOk=m=>m.a.concat(m.b).every(id=>{const p=P(id);return p&&p.in&&!onCourt(id)});
@@ -457,28 +458,40 @@ function ladStats(n,T){const st={},add=(k,f,ag,w)=>{const s=st[k]||(st[k]={p:0,d
     ks(m.a).forEach(k=>add(k,sa,sb,m.win==='a'));ks(m.b).forEach(k=>add(k,sb,sa,m.win==='b'))});return st}
 function ladCheck(){if(!ladActive())return;const r=S.lr;if(S.courts.some(c=>c&&c.lr===r.n))return;
   if(r.q.some(m=>m.a.concat(m.b).every(id=>{const p=P(id);return p&&p.in})))return;ladClose()}
-function ladClose(){const r=S.lr,A=LA(),st=ladStats(r.n,!!r.t),z={p:0,d:0,w:0,n:0};r.q=[];
+function ladClose(){if(S.lr.t)return tlClose();const r=S.lr,A=LA(),st=ladStats(r.n,!!r.t),z={p:0,d:0,w:0,n:0};r.q=[];
   const so=r.g.map(g=>g.map((id,i)=>Object.assign({id,i},st[id]||z)).sort((x,y)=>y.p-x.p||y.d-x.d||y.w-x.w||x.i-y.i)),pl=so.map(g=>g.some(x=>x.n));
   const up=so.map(()=>[]),dn=so.map(()=>[]);
   for(let b=0;b+1<so.length;b++){if(!pl[b]||!pl[b+1])continue;const mv=Math.max(1,Math.min(S.lmv||1,2,Math.floor(Math.min(so[b].length,so[b+1].length)/2)));
     dn[b]=so[b].slice(-mv).map(x=>x.id);up[b+1]=so[b+1].slice(0,mv).map(x=>x.id)}
   const ng=so.map((g,b)=>(b?dn[b-1]:[]).concat(g.map(x=>x.id).filter(id=>!up[b].includes(id)&&!dn[b].includes(id)),b+1<so.length?up[b+1]:[]));
   r.res=[];so.forEach((g,b)=>g.forEach(x=>r.res.push({id:x.id,g:b,p:x.p,d:x.d,w:x.w,n:x.n,mv:up[b].includes(x.id)?'u':dn[b].includes(x.id)?'d':''})));
-  const flat=[].concat.apply([],ng),part=new Set(flat);let k=0;ladSync();S[A]=S[A].map(id=>part.has(id)?flat[k++]:id);r.done=true;
+  const flat=[].concat.apply([],ng),part=new Set(flat);let k=0;ladSync();S[A]=S[A].map(id=>part.has(id)?flat[k++]:id);r.done=true;restRound(r.n);
   toast('Ladder round '+r.n+' finished. The ladder is updated.')}
+/* team ladder: teams drawn at random onto courts (ladder slots 1 and 2 play Court 1, 3 and 4 Court 2, ...), winners move up a court,
+   losers move down, extra teams wait and come in at the last court */
+function tlDraw(){ladSync();const L=S.tlad;for(let i=L.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),t=L[i];L[i]=L[j];L[j]=t}S.tdrawn=1}
+function tlClose(){const r=S.lr,key=t=>t.slice().sort().join('+'),O=[],ok=[],n=r.g.length;r.q=[];
+  r.g.forEach((g,i)=>{const m=S.log.find(x=>x.lr===r.n&&x.lg===i&&x.win);if(m){const ka=key(m.a),kb=key(m.b);O.push(m.win==='a'?ka:kb,m.win==='a'?kb:ka);ok.push(true)}else{O.push(g[0],g[1]);ok.push(false)}});
+  for(let i=0;i+1<n;i++)if(ok[i]&&ok[i+1]){const x=O[2*i+1];O[2*i+1]=O[2*i+2];O[2*i+2]=x}
+  const w=r.sit.slice();if(w.length&&n&&ok[n-1]){const out=O[2*n-1];O[2*n-1]=w.shift();w.push(out)}
+  const flat=O.concat(w),part=new Set(flat),was={};r.g.forEach((g,i)=>g.forEach(k=>{was[k]=i}));r.sit.forEach(k=>{was[k]=n});
+  r.res=flat.map((k,p)=>{const now=p<2*n?Math.floor(p/2):n;return {id:k,g:was[k],mv:now<was[k]?'u':now>was[k]?'d':''}});
+  let k=0;ladSync();S.tlad=S.tlad.map(id=>part.has(id)?flat[k++]:id);r.done=true;restRound(r.n);
+  toast('Ladder round '+r.n+' finished. Winners move up a court, losers move down.')}
 function ladMore(){if(!ladOn())return '';const T=TL(),nm=g=>g.map(k=>esc(lname(k))).join(T?'; ':', ');
   if(ladActive()){const r=S.lr,dn=S.log.filter(m=>m.lr===r.n).length;return '<div class="note">Ladder round '+r.n+': '+dn+' of '+r.tot+' games played.</div>'}
+  if(T){const pl=ladPlan();if(!pl.g.length)return '';return '<div class="note">'+pl.g.map((g,i)=>'<b>'+cname(i)+':</b> '+esc(lname(g[0]))+' vs '+esc(lname(g[1]))).join('<br>')+(pl.sit.length?'<br><b>Waiting:</b> '+nm(pl.sit):'')+(S.tgo?'':'<br>Tap Draw lots to shuffle the teams onto the courts.')+'</div>'}
   const pl=ladPlan(),home=ladHome(pl.g.length);if(!pl.g.length)return '';
   return '<div class="note">'+pl.g.map((g,i)=>'<b>'+(home?cname(i):'Group '+(i+1))+':</b> '+nm(g)).join('<br>')+(pl.sit.length?'<br><b>Sitting out this round:</b> '+nm(pl.sit):'')+(home?'':'<br>There are more groups than courts, so groups take turns on the courts.')+'</div>'}
 function vLadder(){if(!ladOn())return '';const T=TL(),L=S[LA()]||[],act=ladActive(),r=S.lr&&!!S.lr.t===T?S.lr:null,st=r?ladStats(r.n,T):{},home=r&&ladHome(r.g.length),gl=g=>home?cname(g):'Group '+(g+1),wh={},mv={},two=(S.lmv||1)>1&&!T,u=T?'team':'player';
   if(r){r.g.forEach((g,gi)=>g.forEach(id=>{wh[id]=gi}));(r.res||[]).forEach(x=>{mv[x.id]=x.mv})}
   let h='<details class="card"'+(act?'':' open')+'><summary><b>'+(T?'Team ladder':'Ladder')+'</b> <span class="note">'+L.length+' '+u+'s · '+(act?'round '+r.n+' in play':r?'round '+r.n+' finished':'not started')+'</span></summary>';
   if(T){const solo=S.players.filter(p=>p.in&&!lk(p.id));if(solo.length)h+='<div class="banner">No locked partner, so not on the ladder: '+solo.map(p=>esc(p.name)).join(', ')+'. Lock partners on the Players tab.</div>'}
-  h+=act?'<div class="note">Points won in this round decide who moves. The top '+(two?'two '+u+'s':u)+' on each court '+(two?'move':'moves')+' up and the bottom '+(two?'two move':u+' moves')+' down when the round ends.</div><button class="btn" data-act="lend" data-confirm="Tap again to end round '+r.n+'">End round now</button>'
-    :'<div class="note">'+(r?'Round '+r.n+' is finished and the ladder below is updated. ':'This is the starting ladder, ordered by skill level. ')+'Use the arrows to move a '+u+' before the next round starts.</div>';
+  h+=act&&T?'<div class="note">Winners move up a court and losers move down when every court has finished. Winners on '+esc(cname(0))+' stay there.</div><button class="btn" data-act="lend" data-confirm="Tap again to end round '+r.n+'">End round now</button>':act?'<div class="note">Points won in this round decide who moves. The top '+(two?'two '+u+'s':u)+' on each court '+(two?'move':'moves')+' up and the bottom '+(two?'two move':u+' moves')+' down when the round ends.</div><button class="btn" data-act="lend" data-confirm="Tap again to end round '+r.n+'">End round now</button>'
+    :'<div class="note">'+(r?'Round '+r.n+' is finished and the ladder below is updated. ':(T?'The first two teams play on '+esc(cname(0))+', the next two on the next court, and so on. Draw lots shuffles them. ':'This is the starting ladder, ordered by skill level. '))+'Use the arrows to move a '+u+' before the next round starts.</div>';
   L.forEach((id,i)=>{const s=st[id],inn=lin(id);let m='';
     if(r&&wh[id]!=null)m=(act?'':'Last round: ')+gl(wh[id])+(s&&s.n?', '+s.p+' point'+(s.p===1?'':'s')+' in '+s.n+' game'+(s.n===1?'':'s'):'')+(!act&&mv[id]?(mv[id]==='u'?', moved up':', moved down'):'');
-    else if(r&&r.sit.includes(id))m=(act?'Sitting out this round':'Sat out last round');
+    else if(r&&r.sit.includes(id))m=T?(act?'Waiting this round':'Waited last round'):(act?'Sitting out this round':'Sat out last round');
     if(!inn)m=(m?m+'. ':'')+'Not checked in';
     h+='<div class="li"><span class="pos">'+(i+1)+'</span><div class="grow"><div class="nm">'+esc(lname(id))+(!act&&mv[id]?' <span aria-hidden="true">'+(mv[id]==='u'?'▲':'▼')+'</span>':'')+'</div><div class="meta">'+m+'</div></div>'
       +(act?'':'<button class="btn sm" data-act="lup" data-id="'+id+'" aria-label="Move '+esc(lname(id))+' up the ladder"'+(i?'':' disabled')+'>▲</button><button class="btn sm" data-act="ldn" data-id="'+id+'" aria-label="Move '+esc(lname(id))+' down the ladder"'+(i<L.length-1?'':' disabled')+'>▼</button>')+'</div>'});
@@ -504,7 +517,8 @@ function record(i,win,sa,sb){
   const W=win==='a'?c.a:c.b,L=win==='a'?c.b:c.a;
   W.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='W';delete p.front}});L.forEach(id=>{const p=P(id);if(p){p.q=++S.seq;p.last='L';delete p.front}});
   if(S.format==='king'){const n=S.courts.length-1;W.forEach(id=>{const p=P(id);if(p)p.kc=Math.max(i-1,0)});L.forEach(id=>{const p=P(id);if(p)p.kc=Math.min(i+1,n)})}
-  S.courts[i]=null;ladCheck();
+  S.courts[i]=null;if(S.rest){if(!S.crest)S.crest=[];S.crest[i]=Date.now()}ladCheck();
+  if(S.format==='rr'&&!S.courts.some(x=>x))restRound(S.rnd||1);
 }
 const rankBy=L=>{const keep=rf;rf=L;const r=ranking();rf=keep;return r};
 function ranking(){
@@ -546,8 +560,14 @@ const mmss=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.flo
 const tmr=c=>c&&c.st?'<span class="mtm" data-st="'+c.st+'" role="timer" aria-label="Match time"></span>':'';
 const tuDone={};
 function tick(){const lim=(S&&S.tlim||0)*60,now=Date.now();
-  document.querySelectorAll('.mtm').forEach(e=>{const s=(now-(+e.dataset.st))/1000,over=!!lim&&s>=lim;e.textContent=lim?(over?'+'+mmss(s-lim):mmss(lim-s+.999)):mmss(s);e.classList.toggle('over',over);e.classList.toggle('soon',!!lim&&!over&&lim-s<=60);e.setAttribute('aria-label',lim?(over?'Over the time limit by':'Time left'):'Match time')});
+  document.querySelectorAll('.mtm:not(.rtm)').forEach(e=>{const s=(now-(+e.dataset.st))/1000,over=!!lim&&s>=lim;e.textContent=lim?(over?'+'+mmss(s-lim):mmss(lim-s+.999)):mmss(s);e.classList.toggle('over',over);e.classList.toggle('soon',!!lim&&!over&&lim-s<=60);e.setAttribute('aria-label',lim?(over?'Over the time limit by':'Time left'):'Match time')});
   document.querySelectorAll('.tup').forEach(e=>{e.hidden=!(lim&&(now-(+e.dataset.st))/1000>=lim)});
+  const rs=(S&&S.rest||0)*60;
+  document.querySelectorAll('.rtm').forEach(e=>{const left=rs-(now-(+e.dataset.rt))/1000;e.hidden=!(rs&&left>0);if(!e.hidden)e.textContent='Rest '+mmss(left+.999)});
+  if(rs&&screen&&!LIVE){if(restRnd()){const b=S.rbrk;if(b&&(ladOn()?!ladActive():!S.courts.some(c=>c))){const e=(now-b.t)/1000;
+      if(e<20&&!tuDone['rs'+b.t]){tuDone['rs'+b.t]=1;callQ.push({rb:1,st:b.t,n:b.n,t:now});nextCall()}
+      else if(e>=rs&&e<rs+20&&!tuDone['re'+b.t]){tuDone['re'+b.t]=1;callQ.push({rb:2,st:b.t,n:b.n,t:now});nextCall()}}}
+    else (S.crest||[]).forEach((t,i)=>{if(!t||S.courts[i])return;const e=(now-t)/1000,k='rc'+i+':'+t;if(e>=rs&&e<rs+20&&!tuDone[k]){tuDone[k]=1;callQ.push({rb:3,tu2:i,st:t,t:now});nextCall()}})}
   if(lim&&screen&&!LIVE)S.courts.forEach((c,i)=>{if(!c||!c.st)return;const s=(now-c.st)/1000,k=i+':'+c.st;if(s>=lim&&s<lim+20&&!tuDone[k]){tuDone[k]=1;callQ.push({tu:i,st:c.st,t:now});nextCall()}
     else if(lim-s<=60&&lim-s>40&&!tuDone['w'+k]){tuDone['w'+k]=1;callQ.push({tu:i,st:c.st,wn:1,t:now});nextCall()}})}
 setInterval(tick,1000);
@@ -593,6 +613,15 @@ function welHTML(){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></di
 function tupHTML(i,wn){return '<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'
   +mcLogo()+'<div class="mc-ban"><span>'+(wn?'1 MINUTE LEFT!':'TIME IS UP!')+'</span></div><div class="mc-ev">'+esc(cname(i))+'</div><div class="mc-court">'+(wn?'Time is almost up':'Last rally, then report score')+'</div></div>'}
 function showTup(i,done,wn){showOv(tupHTML(i,wn),wn?'One minute left on '+cname(i)+'.':'Time is up on '+cname(i)+'. Finish the rally, then report your score.',wn?4:7,done)}
+/* rest between matches: a countdown on each open court; in round styles the whole venue rests together */
+const rtm=i=>S.rest&&S.crest&&S.crest[i]?'<span class="mtm rtm" data-rt="'+S.crest[i]+'" hidden></span>':'';
+const restRnd=()=>ladOn()||S.format==='rr';
+function restRound(n){if(!S.rest)return;const t=Date.now();S.crest=S.courts.map(()=>t);S.rbrk={t,n}}
+const restOk=q=>q.rb===3?!S.courts[q.tu2]&&!!S.crest&&S.crest[q.tu2]===q.st:!!(S.rbrk&&S.rbrk.t===q.st);
+function showRest(q,done){const mc=(ban,ev,sub)=>'<div class="mc mc-win mc-wel"><div class="mc-bg"></div><div class="mc-red"></div><div class="mc-light l"></div><div class="mc-light r"></div>'+mcLogo()+'<div class="mc-ban"><span>'+ban+'</span></div><div class="mc-ev">'+ev+'</div><div class="mc-court">'+sub+'</div></div>',d=(S.rest||0)+' minute';
+  if(q.rb===1)return showOv(mc('BREAK TIME',esc(d)+' break','Round '+q.n+' finished'),'Round '+q.n+' is finished. Take a '+d+' break.',5,done);
+  if(q.rb===2)return showOv(mc('BREAK OVER','Round '+(q.n+1),'Head to your courts'),'Break is over. Round '+(q.n+1)+' is about to start. Please head to your courts.',6,done);
+  showOv(mc('BREAK OVER',esc(cname(q.tu2)),'Ready for the next match'),'Break is over on '+cname(q.tu2)+'.',4,done)}
 /* time check: says whatever is on a court's timer right now */
 const durSay=x=>{x=Math.max(0,Math.floor(x));const m=Math.floor(x/60),s=x%60,a=[];if(m)a.push(m+' minute'+(m===1?'':'s'));if(s||!m)a.push(s+' second'+(s===1?'':'s'));return a.join(' ')};
 function showTime(i,done){const c=S.courts[i];if(!c||!c.st)return done&&done();const lim=(S.tlim||0)*60,s=(Date.now()-c.st)/1000,left=lim-s;
@@ -775,6 +804,7 @@ function vCourts(){
     +(()=>{if(!cskAny())return '';if(S.courts.some((c,i)=>!cskill(i)))return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting. Courts set to Any skill take everyone.</div>';const cov=new Set();S.courts.forEach((c,i)=>{const L=cskill(i);[L-1,L,L+1].forEach(v=>cov.add(v))}),miss={};S.players.filter(p=>p.in&&!cov.has(p.skill)).forEach(p=>{miss[p.skill]=(miss[p.skill]||0)+1});const ks=Object.keys(miss);return '<div class="note">A court with a skill level takes players of that level first, and fills up from one level above or below when fewer than four are waiting.'+(ks.length?' <b>No court is set for: '+ks.map(k=>LV[k][0]+' ('+miss[k]+')').join(', ')+'.</b> They will not be matched until a court is set near their level or to Any skill.':'')+'</div>'})()
     +'<div class="row"><label class="grow" for="vsel">Callout voice<select id="vsel" data-ch="voice">'+VOICES.map(([k,l])=>'<option value="'+k+'"'+(k===(S.voice||'orion')?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="btn" data-act="vo" style="align-self:flex-end">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button></div>'
     +'<label for="tlim">Game time limit (each court counts down, and the venue screen announces one minute left and time up)<select id="tlim" data-ch="tlim">'+[0,8,10,12,15,20,25].map(n=>'<option value="'+n+'"'+(n===(S.tlim||0)?' selected':'')+'>'+(n?n+' minutes':'No limit')+'</option>').join('')+'</select></label>'
+    +'<label for="rest">Rest between matches (a countdown shows on each open court, and the venue screen announces when the break is over)<select id="rest" data-ch="rest">'+[0,1,2,3,5,10].map(n=>'<option value="'+n+'"'+(n===(S.rest||0)?' selected':'')+'>'+(n?n+' minute'+(n>1?'s':''):'No rest timer')+'</option>').join('')+'</select></label>'
     +'<label for="cdur">Match callout stays on screen for<select id="cdur" data-ch="cdur">'+[8,12,16,20,25,30].map(n=>'<option value="'+n+'"'+(n===(S.cdur||16)?' selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'
     +'<div class="note">The voice is switched on per device, so turn it on from the venue screen too. '+(db?'This version uses the device\'s built-in voice.':'It uses the studio voice from your Cloudflare Worker when the desk key is set, and the device\'s built-in voice otherwise.')+'</div>'
     +'<label class="chk" for="balg"><input type="checkbox" id="balg" data-ch="bal"'+(balOn()?' checked':'')+'> Balance games (players with fewer games go first)</label>'
@@ -786,10 +816,10 @@ function vCourts(){
   h+='<div class="row"><button class="btn grow" data-act="screen">Open venue screen</button><button class="btn grow" data-act="pcall">Preview match callout</button><button class="btn grow" data-act="wel">Announce event start</button><button class="btn grow" data-act="tsay" data-i="-1">Announce time on all courts</button></div>';
   const w=waiting(),un=upNext(),nx=un&&un.t,open=S.courts.some(c=>!c),canFill=S.courts.some((c,i)=>!c&&nextMatch(i));
   h+='<div class="card next"><h2>Up next'+(ladOn()?' · Ladder round '+(ladActive()?S.lr.n:(S.lrn||0)+1):S.format==='rr'?' · Round '+((S.rnd||0)+(S.courts.some(c=>c)?0:1)):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b)+rrMore()+ladMore():'<div class="note">'+(whyNone(w)||(cskAny()&&w.length>=4?'No court can be filled at its skill level yet. Change a court\'s level in Session settings, or use Pick players.':w.length<4?(w.length+' waiting. Four are needed for a match.'):'No four waiting players are within one skill level of each other yet. The court waits, or switch the matching style in Session settings.'))+'</div>')
-    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(ladOn()&&!ladActive()?'Start ladder round '+((S.lrn||0)+1):S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button><button class="btn" data-act="reshuf"'+(nx&&!ladOn()?'':' disabled')+' aria-label="Reshuffle the next match">Reshuffle</button><button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
+    +'<div class="row"><button class="btn pri grow" data-act="fillall"'+(canFill?'':' disabled')+'>'+(ladOn()&&!ladActive()?'Start ladder round '+((S.lrn||0)+1):S.format==='rr'?'Start round '+((S.rnd||0)+1):'Fill open courts')+'</button>'+(TL()?'<button class="btn" data-act="tdraw"'+(!ladActive()&&!S.tgo?'':' disabled')+'>Draw lots</button>':'<button class="btn" data-act="reshuf"'+(nx&&!ladOn()?'':' disabled')+' aria-label="Reshuffle the next match">Reshuffle</button>')+'<button class="btn" data-act="editn"'+(w.length>=4&&open?'':' disabled')+'>Pick players</button></div></div>';
   h+=vLadder();
   S.courts.forEach((c,i)=>{
-    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
+    if(!c){h+='<div class="card court open"><div class="row"><span class="cn grow">'+cname(i)+' '+rtm(i)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<span class="pill">Open</span></div><button class="btn" data-act="fill" data-i="'+i+'"'+(nextMatch(i)?'':' disabled')+'>Send next match here</button></div>';return}
     h+='<div class="card court"><div class="row"><span class="cn grow">'+cname(i)+' '+tmr(c)+'</span>'+(cskill(i)?'<span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+'<button class="btn sm" data-act="recall" data-i="'+i+'" aria-label="Call the players for '+cname(i)+' again">Call again</button><button class="btn sm" data-act="tsay" data-i="'+i+'" aria-label="Announce the time on '+cname(i)+'">Announce time</button><button class="btn sm" data-act="editc" data-i="'+i+'">Edit players</button><button class="btn sm" data-act="clear" data-i="'+i+'" data-confirm="Tap again to cancel match">Cancel match</button></div>'+vsBlock(c.a,c.b)+'<div class="banner tup" data-st="'+(c.st||0)+'" style="margin-top:10px" hidden>Time is up. Enter the score as it stands.</div>'
       +(S.dupr?'<button class="btn pri" data-act="score" data-i="'+i+'">Enter final score</button>'
         :'<div class="row"><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="a">Team 1 wins</button><button class="btn pri grow" data-act="win" data-i="'+i+'" data-s="b">Team 2 wins</button></div>')+'</div>'});
@@ -911,14 +941,14 @@ function vsLadder(){const T=TL(),act=ladActive(),r=S.lr&&!!S.lr.t===T?S.lr:null,
   let h='<div class="card lwide"><h2>'+(T?'Team ladder':'Ladder')+' · '+(act?'Round '+r.n:'Next round '+((S.lrn||0)+1))+'</h2>'+(pl.g.length?'<div class="lgrid">':'<div class="openc">'+(T?'Waiting for two teams':'Waiting for four players')+'</div>');
   pl.g.forEach((g,gi)=>{h+='<div><div class="lvh">'+(home?cname(gi):'Group '+(gi+1))+'</div>'
     +g.map((id,i)=>({id,i,s:st[id]})).sort((x,y)=>act?(v(y,'p')-v(x,'p')||v(y,'d')-v(x,'d')||x.i-y.i):0).map(x=>row(x.id,act?v(x,'p'):null)).join('')+'</div>'});
-  if(pl.sit.length)h+='<div><div class="lvh">Sitting out</div>'+pl.sit.map(id=>row(id,null)).join('')+'</div>';
+  if(pl.sit.length)h+='<div><div class="lvh">'+(T?'Waiting':'Sitting out')+'</div>'+pl.sit.map(id=>row(id,null)).join('')+'</div>';
   if(pl.g.length)h+='</div>';
-  if(pl.g.length>1)h+='<div class="note">Numbers are ladder positions. Most points on each court moves up, fewest points moves down.</div>';
+  if(pl.g.length>1||(T&&pl.g.length))h+='<div class="note">'+(T?'Winners move up a court. Losers move down a court.':'Numbers are ladder positions. Most points on each court moves up, fewest points moves down.')+'</div>';
   return h+'</div>'}
 function vScreen(){
   const w=waiting(),un=upNext(),nx=un&&un.t,lvs=[...new Set(S.players.map(p=>p.skill))].sort().reverse().map(n=>[n,rankBy(n)]).filter(g=>g[1].length);
   let h='<div class="row"><h1 class="stitle grow">'+esc(S.name)+'</h1><span class="pill'+(live?' ok':'')+'">'+(live?'Live':'This device')+'</span><button class="btn sm" data-act="zm" aria-label="Smaller text">A−</button><button class="btn sm" data-act="zp" aria-label="Larger text">A+</button><button class="btn sm" data-act="vo">'+(VO.on?(voReady?'Voice: on':'Tap to enable voice'):'Voice: off')+'</button><button class="btn sm" data-act="full">Full screen</button><button class="btn sm" data-act="desk">Back to desk</button></div><div class="sgrid">';
-  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+tmr(c)+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
+  S.courts.forEach((c,i)=>{h+='<div class="card court'+(c?'':' open')+'"><span class="cn">'+cname(i)+(cskill(i)?' <span class="pill ok">'+LV[cskill(i)][0]+'</span>':'')+(c?tmr(c):rtm(i))+'</span>'+(c?vsBlock(c.a,c.b):'<div class="openc">Open</div>')+'</div>'});
   h+='<div class="card next"><h2>Up next'+(ladOn()?' · Ladder round '+(ladActive()?S.lr.n:(S.lrn||0)+1):nx&&cskAny()?' · '+cname(un.i):'')+'</h2>'+(nx?vsBlock(nx.a,nx.b):'<div class="openc">'+(ladActive()?'Round '+S.lr.n+' in play':'Waiting for four players')+'</div>')+'</div>';
   if(ladOn())return h+'</div>'+vsLadder();
   h+='<div class="card"><h2>Queue ('+w.length+')</h2>'+(w.length?'':'<div class="openc">Nobody waiting</div>');
@@ -961,7 +991,8 @@ function checkCalls(){
 }
 function nextCall(){
   if(calling||!screen)return;
-  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.tu!=null?!!(S.courts[q.tu]&&S.courts[q.tu].st===q.st):q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
+  let q;while((q=callQ.shift())){if(Date.now()-q.t<60000&&(q.e||(q.rb?restOk(q):q.tu!=null?!!(S.courts[q.tu]&&S.courts[q.tu].st===q.st):q.w?S.log.some(m=>m.id===q.w):sigOf(S.courts[q.i])===q.x)))break}
+  if(q&&q.rb){calling=true;showRest(q,()=>{calling=false;nextCall()});return}
   if(q&&q.ta){calling=true;showTime(q.tu,()=>{calling=false;nextCall()});return}
   if(q&&q.tu!=null){calling=true;showTup(q.tu,()=>{calling=false;nextCall()},q.wn);return}
   if(!q)return;
@@ -1082,7 +1113,8 @@ document.addEventListener('click',e=>{
   else if(a==='clear'){ladBack(S.courts[i]);S.courts[i]=null;ladCheck()}
   else if(a==='lend'){if(ladActive()){S.lr.q=[];ladCheck();if(ladActive())toast('The round ends when the games on court are finished.')}}
   else if(a==='lup'||a==='ldn'){ladSync();const L=S[LA()],k=L.indexOf(id),j=k+(a==='lup'?-1:1);if(!ladActive()&&k>=0&&j>=0&&j<L.length){const t=L[k];L[k]=L[j];L[j]=t}}
-  else if(a==='lreset'){if(ladOn()&&!ladActive()){try{localStorage.removeItem(ladKey())}catch(e){}S[LA()]=[];S.lr=null;S.lsit={};ladSync();toast('Ladder reset. It is ordered by skill level again.')}}
+  else if(a==='lreset'){if(ladOn()&&!ladActive()){try{localStorage.removeItem(ladKey())}catch(e){}const T=TL();S[LA()]=[];S.lr=null;S.lsit={};if(T){S.tgo=0;S.tdrawn=0}ladSync();toast(T?'Team ladder reset. Draw lots to place the teams again.':'Ladder reset. It is ordered by skill level again.')}}
+  else if(a==='tdraw'){if(TL()&&!ladActive()&&!S.tgo){tlDraw();toast('Lots drawn. Check the courts, then start round 1.')}}
   else if(a==='win')record(i,el.dataset.s);
   else if(a==='cplus'){if(S.courts.length<12)S.courts.push(null)}
   else if(a==='cminus'){if(S.courts.length<2)return toast('At least one court is needed.');if(S.courts[S.courts.length-1])return toast('Finish the match on the last court first.');S.courts.pop();if(S.cnames)S.cnames.length=Math.min(S.cnames.length,S.courts.length);if(S.cskill)S.cskill.length=Math.min(S.cskill.length,S.courts.length)}
@@ -1112,6 +1144,7 @@ document.addEventListener('change',e=>{
   else if(c==='cdur')S.cdur=+el.value;
   else if(c==='tlim')S.tlim=+el.value;
   else if(c==='lmv')S.lmv=+el.value;
+  else if(c==='rest')S.rest=+el.value;
   else if(c==='cskill'){delete S.cauto;S.cskill=S.cskill||[];S.cskill[+el.dataset.i]=+el.value}
   else if(c==='cname'){S.cnames=S.cnames||[];S.cnames[+el.dataset.i]=el.value.trim()}
   else if(c==='format'){const old=S.format;S.format=el.value;S.players.forEach(p=>{delete p.kc});if(old==='courts'&&S.cauto){S.cskill=[];delete S.cauto}if(S.format==='courts'&&!cskAny())splitCourts();if(S.format==='club')clubAssign();if(ladOn())ladSync()}
